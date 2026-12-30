@@ -27,14 +27,18 @@
 #include "../third_party/sqlite3.h"
 #include "page.h"
 #include "fonts.h"
+#include "at9js.h"
 #include "patch.h"
 
-#define VERSION "0.3.1"
+#define VERSION "1.0.0"
+#define PICS_MAX 900 /* a name: 0 other tab, 1 open tab, 2 to 99 its moving parts. Tab "fx": 0 the movement itself as JSON, 1 and up shared pictures */
 #define PORT 8097
 #ifdef HOST
 #define SETTLE 3
+#define GAP 6
 #else
 #define SETTLE 40 /* nexHEN gives up on a home screen that ends within 30 s of loading */
+#define GAP 120 /* between two of our restarts: 42 s apart crashed a console while nexHEN was still attaching */
 #endif
 
 #ifndef TRY_SECONDS
@@ -58,16 +62,21 @@ static long g_shell_seen, g_restart_at;
 static bool g_gave_up;
 static long g_live_at; /* when the home screen last asked for the layout */
 static int g_shell;
+static bool g_moving; /* this home screen fetched the movement, so it may be playing it */
 /* a layout being tried out: only in memory, so a home screen that cannot take it comes back without it */
 static int g_pics; /* pictures the home screen took since the last change */
 static char *g_try; static long g_try_until; static bool g_try_bad, g_try_sent, g_refused; /* refused: the home screen would not draw our text style */
 static int pic_clean(long long also);
 static void try_end(void) { free(g_try); g_try = NULL; }
 static long g_check_at, g_check_off; /* when to look whether nexHEN loaded our script, and where its log was */
+static bool g_app_open; /* a game or app is loaded, in front or paused. Looked at once a second */
+static bool g_in_front; /* it is on the screen, so moving names rest */
+static unsigned g_home; /* the PS5's number for the home screen, another one after each home screen restart */
 static char g_open[16]; /* the app that keeps the home screen from restarting */
 
 static long now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (long)t.tv_sec; }
 
+static long gap_left(void) { long n = g_restart_at ? GAP - (now() - g_restart_at) : 0; return n > 0 ? n : 0; }
 static bool live_now(void) { return g_live_at && now() - g_live_at < 9; }
 
 static void say(const char *f, ...)
@@ -149,6 +158,31 @@ static bool shell_end(int pid)
 #endif
 }
 
+/* ---- when the home screen crashes while names move ----
+ * the console writes a small report for every crash; ours are the fresh ones that name the home screen */
+#define REPORTS "/system_data/priv/error/history"
+static bool shell_crashed(void)
+{
+    DIR *d = opendir(P(REPORTS)); struct dirent *e; bool yes = false; char f[600]; struct stat s; time_t t = time(NULL);
+    while (d && !yes && (e = readdir(d))) {
+        size_t n; char *b;
+        snprintf(f, sizeof f, "%s/%s", P(REPORTS), e->d_name);
+        if (e->d_name[0] == '.' || stat(f, &s) || !S_ISREG(s.st_mode) || s.st_size > 4000 || t - s.st_mtime > 60 || t - s.st_mtime < -60) continue;
+        if ((b = slurp(f, &n, 4000))) { yes = strstr(b, "\"NPXS40087\"") && strstr(b, "CE-108262-9"); /* an app that would not start is filed under the same name */ free(b); }
+    }
+    if (d) closedir(d);
+    return yes;
+}
+/* takes the movement out of the saved layout, so a crash cannot come back by itself; with g_lock held */
+static bool g_calmed;
+static bool calm_down(void)
+{
+    char *c = config(), *a = c ? strstr(c, ",\"fx\":1") : NULL; bool ok = false;
+    if (a) { memmove(a, a + 7, strlen(a + 7) + 1); ok = spill(P(CONFIG), c, strlen(c)); }
+    free(c);
+    return ok;
+}
+
 /* ---- keeping the file changed ---- with g_lock held; true when the file was written */
 static bool keep(void)
 {
@@ -207,6 +241,38 @@ static bool app_open(void)
     return g_open[0] != 0;
 }
 
+#ifdef HOST
+static void front(unsigned *id, unsigned *game, unsigned *home) /* the tests write the numbers in a file */
+{
+    *id = 0x4007; *game = *home = 0; FILE *f = fopen(P("/front"), "r");
+    if (f) { if (fscanf(f, "%x %x %x", id, game, home) < 2) *id = *game = *home = 0; fclose(f); }
+}
+#else
+int sceSystemServiceGetAppIdOfRunningBigApp(void);
+int sceSystemServiceGetAppFocusedAppStatus(void *);
+int sceKernelGetAppInfo(int pid, void *);
+static void front(unsigned *id, unsigned *game, unsigned *home)
+{
+    static unsigned a[1024]; /* the first number is the app on the screen; the rest is not ours to read */
+    memset(a, 0, sizeof a);
+    *id = sceSystemServiceGetAppFocusedAppStatus(a) == 0 ? a[0] : 0;
+    int g = g_app_open ? sceSystemServiceGetAppIdOfRunningBigApp() : 0;
+    *game = g > 0 ? (unsigned)g : 0;
+    memset(a, 0, sizeof a);
+    *home = g_shell > 0 && sceKernelGetAppInfo(g_shell, a) == 0 ? a[0] : 0;
+}
+#endif
+/* with a game paused behind the home screen this is false. When the console does not say, any loaded app counts */
+static bool in_front(void)
+{
+    unsigned id, game, home; front(&id, &game, &home);
+    if (home && home != g_home) say("the home screen is app %x", home);
+    if (home) g_home = home;
+    if (!g_app_open) { if (id && !g_home) g_home = id; return false; }
+    if (!id) return true;
+    return g_home ? id != g_home : !game || id == game;
+}
+
 static void *watch(void *unused)
 {
     (void)unused;
@@ -234,19 +300,22 @@ static void *watch(void *unused)
             }
             pthread_mutex_lock(&g_lock);
             if (pid > 0 && pid != g_shell) {
+                bool calmed = g_shell && g_moving && !g_try && is_on() && shell_crashed() && calm_down();
+                if (calmed) { g_calmed = true; keep(); say("The home screen crashed while names were moving, so movement is off now"); }
                 /* it ended soon after we restarted it: nexHEN gives up on it now, and so do we */
-                if (g_shell && g_restart_at && t - g_shell_seen < 60 && t - g_restart_at < 180 && !g_want_restart && is_on()) {
+                if (!calmed && g_shell && g_restart_at && t - g_shell_seen < 60 && t - g_restart_at < 180 && !g_want_restart && is_on()) {
                     int fd = open(P(OFF), O_CREAT | O_WRONLY, 0666); if (fd >= 0) close(fd);
                     g_gave_up = true; keep(); keep();
                 }
                 if (g_shell && g_try) { try_end(); g_try_bad = true; say("The home screen ended while a layout was being tried"); }
-                g_shell = pid; g_shell_seen = t; g_live_at = 0; g_refused = false;
+                g_shell = pid; g_shell_seen = t; g_live_at = 0; g_home = 0; g_refused = g_moving = false;
             }
             if (g_check_at && t >= g_check_at && pid > 0 && t - g_shell_seen >= SETTLE) {
                 g_check_at = 0;
                 if (is_on() && loaded_without_us(pid)) { g_stale = g_want_restart = true; say("nexHEN was faster, so the home screen restarts once"); }
             }
-            if (g_want_restart && pid > 0 && t - g_shell_seen >= SETTLE && !app_open()) {
+            if (g_want_restart || live_now()) { g_app_open = app_open(); g_in_front = in_front(); }
+            if (g_want_restart && pid > 0 && t - g_shell_seen >= SETTLE && !gap_left() && !g_app_open) {
                 g_want_restart = false;
                 if (shell_end(pid)) { g_restart_at = t; g_open[0] = 0; g_stale = false; g_check_at = 0; say("home screen restarted"); g_shell = 0; }
                 else note("The home screen could not be restarted");
@@ -306,12 +375,28 @@ static void api_apps(int fd)
     if (b.p) reply(fd, 200, "application/json", NULL, b.p, b.n);
     free(b.p);
 }
-static void api_icon(int fd, const char *id)
+/* for the page under a highlighted app: the layout, and which apps the console counts as media */
+static void api_hub(int fd)
+{
+    pthread_mutex_lock(&g_lock);
+    char *c = !is_on() ? NULL : g_try && now() < g_try_until ? strdup(g_try) : config();
+    pthread_mutex_unlock(&g_lock);
+    if (!c) { reply_error(fd, 404, "off"); return; }
+    sqlite3 *db = db_open(); sqlite3_stmt *q = NULL; buf_t b = {0};
+    put(&b, "{\"c\":", 5); put(&b, c, strlen(c)); put(&b, ",\"m\":[", 6); free(c);
+    if (db && sqlite3_prepare_v2(db, "SELECT titleId FROM tbl_contentinfo WHERE categoryType & 65536", -1, &q, NULL) == SQLITE_OK)
+        for (int i = 0; sqlite3_step(q) == SQLITE_ROW;) { const char *id = (const char *)sqlite3_column_text(q, 0); if (id && title_ok(id)) putf(&b, "%s\"%s\"", i++ ? "," : "", id); }
+    put(&b, "]}", 2);
+    sqlite3_finalize(q); sqlite3_close(db);
+    if (b.p) reply(fd, 200, "application/json", NULL, b.p, b.n);
+    free(b.p);
+}
+static void api_icon(int fd, const char *id, bool own)
 {
     char path[400] = ""; sqlite3 *db; sqlite3_stmt *q = NULL;
     if (!title_ok(id)) { reply_error(fd, 404, "no such app"); return; }
     snprintf(path, sizeof path, "%s/icons/%s.png", P(DIR_), id); /* our own icon for it, if there is one */
-    if (access(path, R_OK)) path[0] = 0;
+    if (!own || access(path, R_OK)) path[0] = 0;
     size_t l = 0, n = 0; char *b = path[0] ? slurp(path, &n, 8 << 20) : NULL;
     if (b) goto send;
     if ((db = db_open()) && sqlite3_prepare_v2(db, "SELECT icon0Info FROM tbl_contentinfo WHERE titleId = ?1", -1, &q, NULL) == SQLITE_OK) {
@@ -336,8 +421,9 @@ static void api_state(int fd)
     char *c = config(), *stock = slurp(P(STOCK), &sn, 16 << 20);
     if (stock) free(patch_make(stock, sn, c, &room, why, sizeof why));
     long left = g_want_restart ? SETTLE - (now() - g_shell_seen) : 0;
-    putf(&b, "{\"version\":\"" VERSION "\",\"works\":%s,\"on\":%s,\"stale\":%s,\"restarting\":%s,\"live\":%s,\"trying\":%ld,\"tryfailed\":%s,\"refused\":%s,\"pics\":%d,\"wait\":%ld,\"open\":\"%s\",\"room\":%ld,\"note\":", g_works ? "true" : "false", is_on() ? "true" : "false",
-        g_stale ? "true" : "false", g_want_restart ? "true" : "false", live_now() ? "true" : "false", g_try && g_try_until > now() ? g_try_until - now() : 0L, g_try_bad ? "true" : "false", g_refused ? "true" : "false", g_pics, left > 0 ? left : 0, g_want_restart ? g_open : "", room);
+    if (g_want_restart && gap_left() > left) left = gap_left();
+    putf(&b, "{\"version\":\"" VERSION "\",\"works\":%s,\"on\":%s,\"stale\":%s,\"restarting\":%s,\"live\":%s,\"trying\":%ld,\"calmed\":%s,\"tryfailed\":%s,\"refused\":%s,\"pics\":%d,\"wait\":%ld,\"open\":\"%s\",\"room\":%ld,\"note\":", g_works ? "true" : "false", is_on() ? "true" : "false",
+        g_stale ? "true" : "false", g_want_restart ? "true" : "false", live_now() ? "true" : "false", g_try && g_try_until > now() ? g_try_until - now() : 0L, g_calmed ? "true" : "false", g_try_bad ? "true" : "false", g_refused ? "true" : "false", g_pics, left > 0 ? left : 0, g_want_restart ? g_open : "", room);
     puts_json(&b, g_note); put(&b, ",\"config\":", 10); put(&b, c, strlen(c)); put(&b, "}", 1);
     pthread_mutex_unlock(&g_lock);
     free(c); free(stock);
@@ -352,9 +438,9 @@ static void api_live(int fd, bool bad)
     if (getpeername(fd, (struct sockaddr *)&a, &l) == 0 && a.sin_addr.s_addr == htonl(INADDR_LOOPBACK)) { g_live_at = now(); g_refused = bad; if (bad && g_try && g_try_sent) { try_end(); g_try_bad = true; } }
     if (g_try && now() >= g_try_until) try_end();
     if (g_try) g_try_sent = true;
-    char *c = !is_on() ? NULL : g_try ? strdup(g_try) : config();
+    char *c = !is_on() ? NULL : g_try ? strdup(g_try) : config(); bool open = g_in_front;
     pthread_mutex_unlock(&g_lock);
-    if (c) reply(fd, 200, "application/json", NULL, c, strlen(c)); else reply_error(fd, 404, "off");
+    if (c) reply(fd, 200, "application/json", open ? "Cache-Control: no-store\r\nX-Open: 1\r\n" : NULL, c, strlen(c)); else reply_error(fd, 404, "off");
     free(c);
 }
 static void api_save(int fd, const char *body, size_t n)
@@ -366,12 +452,12 @@ static void api_save(int fd, const char *body, size_t n)
     bool ok = made != NULL;
     if (!stock) snprintf(why, sizeof why, "%s", g_note);
     if (ok && !spill(P(CONFIG), body, n)) { ok = false; snprintf(why, sizeof why, "The layout could not be saved"); }
-    if (ok) { unlink(P(OFF)); try_end(); g_try_bad = false; g_gave_up = false; if (keep() && !live_now()) g_stale = true; if (g_stale) g_want_restart = true; g_pics = 0; pic_clean(-1); }
+    if (ok) { unlink(P(OFF)); try_end(); g_try_bad = g_calmed = false; g_gave_up = false; if (keep() && !live_now()) g_stale = true; if (g_stale) g_want_restart = true; g_pics = 0; pic_clean(-1); }
     pthread_mutex_unlock(&g_lock);
     free(stock); free(made);
     if (ok) api_state(fd); else reply_error(fd, 409, why);
 }
-/* ---- names drawn as pictures: /data/home-tabs/pic/<version>-<tab>-<0 or 1> ---- */
+/* ---- names drawn as pictures: /data/home-tabs/pic/<version>-<tab>-<0 to 99> ---- */
 #define PICS "/data/home-tabs/pic"
 static bool pic_ok(const char *s)
 {
@@ -379,7 +465,7 @@ static bool pic_ok(const char *s)
     while (isdigit((unsigned char)*s)) { s++; v++; }
     if (v < 1 || v > 12 || *s++ != '-') return false;
     while (isdigit((unsigned char)*s) || islower((unsigned char)*s)) { s++; t++; }
-    return t > 0 && t < 9 && s[0] == '-' && (s[1] == '0' || s[1] == '1') && !s[2];
+    return t > 0 && t < 9 && s[0] == '-' && isdigit((unsigned char)s[1]) && (!s[2] || (s[1] != '0' && isdigit((unsigned char)s[2]) && !s[3]));
 }
 static long long pic_version(const char *cfg) { const char *p = cfg ? strstr(cfg, "\"pic\":{\"v\":") : NULL; return p ? atoll(p + 11) : -1; }
 /* keeps the pictures of the saved layout, the tried one and one more; called with the lock held */
@@ -399,12 +485,14 @@ static int pic_clean(long long also)
 static void api_pic_put(int fd, const char *id, const char *b, size_t n)
 {
     char f[400]; const unsigned char *u = (const unsigned char *)b;
-    if (!pic_ok(id) || n < 33 || memcmp(b, "\211PNG\r\n\032\n\0\0\0\rIHDR", 16)) { reply_error(fd, 400, "That is not a picture"); return; }
-    unsigned w = u[16] << 24 | u[17] << 16 | u[18] << 8 | u[19], h = u[20] << 24 | u[21] << 16 | u[22] << 8 | u[23];
-    if (!w || !h || w > 4096 || h > 512) { reply_error(fd, 400, "That picture is too big"); return; }
+    bool moves = pic_ok(id) && !strcmp(strchr(id, '-'), "-fx-0");
+    if (moves ? n < 2 || n > 390000 || b[0] != '{' || b[n - 1] != '}' : !pic_ok(id) || n < 33 || n > 390000 || memcmp(b, "\211PNG\r\n\032\n\0\0\0\rIHDR", 16)) { reply_error(fd, 400, "That is not a picture"); return; }
+    unsigned w = 1, h = 1;
+    if (!moves) { w = u[16] << 24 | u[17] << 16 | u[18] << 8 | u[19]; h = u[20] << 24 | u[21] << 16 | u[22] << 8 | u[23]; }
+    if ((!w || !h || w > 4096 || h > 512)) { reply_error(fd, 400, "That picture is too big"); return; }
     pthread_mutex_lock(&g_lock);
     mkdir(P(PICS), 0777);
-    bool ok = pic_clean(atoll(id)) < 60;
+    bool ok = pic_clean(atoll(id)) < PICS_MAX;
     if (ok) { snprintf(f, sizeof f, "%s/%s", P(PICS), id); ok = spill(f, b, n); }
     pthread_mutex_unlock(&g_lock);
     if (ok) reply(fd, 200, "application/json", NULL, "{}", 2); else reply_error(fd, 500, "The picture could not be saved");
@@ -416,11 +504,180 @@ static void api_pic(int fd, const char *id)
     if (pic_ok(id)) { snprintf(f, sizeof f, "%s/%s", P(PICS), id); b = slurp(f, &n, 1 << 20); k = n; }
     if (!b) { reply_error(fd, 404, "no picture"); return; }
     if (from_here(fd)) g_pics++;
-    reply(fd, 200, "image/png", "Cache-Control: private, max-age=86400\r\n", b, k);
+    reply(fd, 200, b[0] == '{' ? "application/json" : "image/png", "Cache-Control: private, max-age=86400\r\n", b, k);
     free(b);
+}
+/* ---- the owner's own icons and fonts ---- */
+#define UPLOAD_MAX (10u << 20)
+#define OWN_FONTS "/data/home-tabs/fonts"
+#define OWN_ICONS "/data/home-tabs/icons"
+static bool font_ok(const char *s)
+{
+    size_t n = strlen(s);
+    if (n < 4 || n > 43 || strncmp(s, "my-", 3)) return false;
+    for (s += 3; *s; s++) if (!isalnum((unsigned char)*s) && *s != '-') return false;
+    return true;
+}
+static void api_fonts(int fd)
+{
+    buf_t b = {0}; DIR *d = opendir(P(OWN_FONTS)); struct dirent *e; int i = 0;
+    put(&b, "[", 1);
+    while (d && (e = readdir(d))) if (font_ok(e->d_name)) putf(&b, "%s\"%s\"", i++ ? "," : "", e->d_name);
+    if (d) closedir(d);
+    put(&b, "]", 1);
+    if (b.p) reply(fd, 200, "application/json", NULL, b.p, b.n);
+    free(b.p);
+}
+static void api_font_put(int fd, const char *id, const char *b, size_t n)
+{
+    char f[400]; int have = 0; bool there = false;
+    if (!font_ok(id) || n < 100 || (memcmp(b, "\0\1\0\0", 4) && memcmp(b, "OTTO", 4) && memcmp(b, "true", 4) && memcmp(b, "wOFF", 4) && memcmp(b, "wOF2", 4))) { reply_error(fd, 400, "That is not a font file"); return; }
+    pthread_mutex_lock(&g_lock);
+    mkdir(P(OWN_FONTS), 0777);
+    DIR *d = opendir(P(OWN_FONTS)); struct dirent *e;
+    while (d && (e = readdir(d))) if (font_ok(e->d_name)) { have++; if (!strcmp(e->d_name, id)) there = true; }
+    if (d) closedir(d);
+    bool room = there || have < 20, ok = false;
+    if (room) { snprintf(f, sizeof f, "%s/%s", P(OWN_FONTS), id); ok = spill(f, b, n); }
+    pthread_mutex_unlock(&g_lock);
+    if (ok) api_fonts(fd); else reply_error(fd, room ? 500 : 409, room ? "The font could not be saved" : "There are 20 fonts already. Remove one first");
+}
+static void api_font_remove(int fd, const char *id)
+{
+    char f[400], used[80];
+    if (!font_ok(id)) { reply_error(fd, 404, "no font"); return; }
+    pthread_mutex_lock(&g_lock);
+    char *c = config(); snprintf(used, sizeof used, "\"f\":\"%s\"", id);
+    bool busy = strstr(c, used) != NULL; free(c);
+    if (!busy) { snprintf(f, sizeof f, "%s/%s", P(OWN_FONTS), id); unlink(f); }
+    pthread_mutex_unlock(&g_lock);
+    if (busy) reply_error(fd, 409, "Your tabs use this font. Apply another one first"); else api_fonts(fd);
+}
+static void api_icon_put(int fd, const char *id, const char *b, size_t n)
+{
+    char f[400]; const unsigned char *u = (const unsigned char *)b;
+    if (!title_ok(id) || n < 33 || memcmp(b, "\211PNG\r\n\032\n\0\0\0\rIHDR", 16)) { reply_error(fd, 400, "That is not a picture"); return; }
+    if (n > 2u << 20 || u[16] || u[17] || u[18] != 2 || u[19] || u[20] || u[21] || u[22] != 2 || u[23]) { reply_error(fd, 400, "An icon must be 512 x 512"); return; }
+    pthread_mutex_lock(&g_lock);
+    mkdir(P(OWN_ICONS), 0777);
+    snprintf(f, sizeof f, "%s/%s.png", P(OWN_ICONS), id); bool ok = spill(f, b, n);
+    pthread_mutex_unlock(&g_lock);
+    if (ok) reply(fd, 200, "application/json", NULL, "{}", 2); else reply_error(fd, 500, "The icon could not be saved");
+}
+/* ---- a wallpaper per tab: /data/home-tabs/walls/<tab>.png, always 1920 x 1080 ---- */
+#define WALLS "/data/home-tabs/walls"
+static bool tab_ok(const char *s)
+{
+    if (!strcmp(s, "game") || !strcmp(s, "media")) return true;
+    size_t n = strlen(s);
+    if (*s != 't' || n < 2 || n > 4) return false;
+    for (s++; *s; s++) if (!isdigit((unsigned char)*s)) return false;
+    return true;
+}
+static void api_wall_put(int fd, const char *id, const char *b, size_t n)
+{
+    char f[400]; static const char head[] = "\211PNG\r\n\032\n\0\0\0\rIHDR\0\0\7\200\0\0\4\70";
+    if (!tab_ok(id) || n < 33 || memcmp(b, head, 24)) { reply_error(fd, 400, "A wallpaper must be a 1920 x 1080 PNG"); return; }
+    pthread_mutex_lock(&g_lock);
+    mkdir(P(WALLS), 0777);
+    snprintf(f, sizeof f, "%s/%s.png", P(WALLS), id); bool ok = spill(f, b, n);
+    pthread_mutex_unlock(&g_lock);
+    if (ok) reply(fd, 200, "application/json", NULL, "{}", 2); else reply_error(fd, 500, "The wallpaper could not be saved");
+}
+static void api_wall(int fd, const char *id)
+{
+    char f[400]; size_t n = 0; snprintf(f, sizeof f, "%s/%s.png", P(WALLS), id);
+    char *b = tab_ok(id) ? slurp(f, &n, UPLOAD_MAX) : NULL;
+    if (b) reply(fd, 200, "image/png", "Cache-Control: private, max-age=86400\r\n", b, n); else reply_error(fd, 404, "no wallpaper");
+    free(b);
+}
+/* ---- the menu music ----
+ * It belongs to the theme that ProsperoThemes shows, so the owner's song goes into that theme's folder. The theme's
+ * own file is kept in /data/home-tabs/music, and nothing of the system is touched. */
+#define THEMES "/data/ps5-theme"
+#define MUSIC "/data/home-tabs/music"
+#define STOCK_MUSIC "/system_ex/vsh_asset/bgm_home.at9"
+typedef struct { char id[80], now[600], mine[600], was[600], name[600]; bool folder, own; } music_t;
+static void music_find(music_t *m)
+{
+    size_t n = 0, a = 0, b = 0; struct stat st; char *t = slurp(P(THEMES "/active"), &n, 200);
+    memset(m, 0, sizeof *m);
+    if (t) t[strcspn(t, "\r\n")] = 0;
+    n = t ? strlen(t) : 0;
+    for (size_t i = 0; i < n; i++) if (!isalnum((unsigned char)t[i]) && !(i && strchr("-_.", t[i]))) n = 0;
+    if (n && n < sizeof m->id && !strstr(t, "..")) strcpy(m->id, t);
+    free(t);
+    if (!m->id[0]) return;
+    snprintf(m->now, sizeof m->now, "%s/%s/files/system_ex/vsh_asset", P(THEMES "/themes"), m->id);
+    m->folder = stat(m->now, &st) == 0 && S_ISDIR(st.st_mode);
+    snprintf(m->now + strlen(m->now), sizeof m->now - strlen(m->now), "/bgm_home.at9");
+    snprintf(m->mine, sizeof m->mine, "%s/%s.mine", P(MUSIC), m->id);
+    snprintf(m->was, sizeof m->was, "%s/%s.was", P(MUSIC), m->id);
+    snprintf(m->name, sizeof m->name, "%s/%s.name", P(MUSIC), m->id);
+    char *x = slurp(m->mine, &a, 16 << 20), *y = x ? slurp(m->now, &b, 16 << 20) : NULL;
+    m->own = x && y && a == b && !memcmp(x, y, a);
+    free(x); free(y);
+}
+static void api_music(int fd)
+{
+    music_t m; buf_t b = {0}; size_t n = 0; char *name = NULL;
+    pthread_mutex_lock(&g_lock); music_find(&m); if (m.own) name = slurp(m.name, &n, 400); pthread_mutex_unlock(&g_lock);
+    put(&b, "{\"theme\":", 9); puts_json(&b, m.id);
+    putf(&b, ",\"can\":%s,\"own\":%s,\"name\":", m.folder ? "true" : "false", m.own ? "true" : "false");
+    puts_json(&b, name ? name : ""); put(&b, "}", 1); free(name);
+    if (b.p) reply(fd, 200, "application/json", NULL, b.p, b.n);
+    free(b.p);
+}
+/* the start of the console's music file: it tells the page which form of ATRAC9 to write */
+static void api_music_head(int fd)
+{
+    char b[1024]; int f = open(P(STOCK_MUSIC), O_RDONLY); ssize_t n = f < 0 ? -1 : read(f, b, sizeof b);
+    if (f >= 0) close(f);
+    if (n > 100) reply(fd, 200, "application/octet-stream", NULL, b, (size_t)n); else reply_error(fd, 404, "The PS5's own music file could not be read");
+}
+static void api_music_put(int fd, const char *b, size_t n)
+{
+    music_t m; const char *why = NULL;
+    if (n < 1000 || memcmp(b, "RIFF", 4) || memcmp(b + 8, "WAVEfmt ", 8) || memcmp(b + 44, "\xd2\x42\xe1\x47\xba\x36\x8d\x4d\x88\xfc\x61\x65\x4f\x8c\x83\x6c", 16)) { reply_error(fd, 400, "That is not music for the PS5"); return; }
+    pthread_mutex_lock(&g_lock);
+    music_find(&m);
+    if (!m.folder) why = "Turn on a theme with ProsperoThemes first";
+    else {
+        mkdir(P(MUSIC), 0777);
+        if (!m.own) { size_t k = 0; char *old = slurp(m.now, &k, 16 << 20); if ((!old && access(m.now, F_OK) == 0) || !spill(m.was, old ? old : "", k)) why = "The theme's own music could not be kept, so nothing was changed"; free(old); }
+        unlink(m.name);
+        if (!why && (!spill(m.mine, b, n) || !spill(m.now, b, n))) why = "The music could not be saved";
+    }
+    pthread_mutex_unlock(&g_lock);
+    if (why) reply_error(fd, 409, why); else { say("menu music changed in the theme %s", m.id); api_music(fd); }
+}
+/* what to call the song on the page; sent right after it */
+static void api_music_name(int fd, const char *b, size_t n)
+{
+    music_t m; bool ok = n > 0 && n <= 300 && !memchr(b, 0, n);
+    pthread_mutex_lock(&g_lock);
+    music_find(&m);
+    ok = ok && m.own && spill(m.name, b, n);
+    pthread_mutex_unlock(&g_lock);
+    if (ok) api_music(fd); else reply_error(fd, 409, "The song's name could not be saved");
+}
+static void api_music_back(int fd)
+{
+    music_t m; size_t n = 0; bool ok = false;
+    pthread_mutex_lock(&g_lock);
+    music_find(&m);
+    char *was = m.own ? slurp(m.was, &n, 16 << 20) : NULL;
+    if (was) ok = n ? spill(m.now, was, n) : unlink(m.now) == 0;
+    if (ok) { unlink(m.mine); unlink(m.name); }
+    pthread_mutex_unlock(&g_lock);
+    free(was);
+    if (ok) api_music(fd); else reply_error(fd, 409, "The theme has its own music already");
 }
 static void api_font(int fd, const char *id)
 {
+    size_t n = 0; char f[400]; snprintf(f, sizeof f, "%s/%s", P(OWN_FONTS), id);
+    char *b = font_ok(id) ? slurp(f, &n, UPLOAD_MAX) : NULL;
+    if (b) { reply(fd, 200, "application/octet-stream", NULL, b, n); free(b); return; }
     for (size_t i = 0; i < sizeof(FONTS) / sizeof(*FONTS); i++)
         if (!strcmp(id, FONTS[i].name)) { reply(fd, 200, "font/woff2", "Cache-Control: private, max-age=86400\r\n", (const char *)FONTS[i].data, FONTS[i].size); return; }
     reply_error(fd, 404, "no font");
@@ -458,11 +715,12 @@ static void *serve(void *arg)
 {
     int fd = (int)(intptr_t)arg; struct timeval tv = {10, 0};
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv); setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
-    size_t cap = 400000, n = 0, want = 0; char *r = calloc(1, cap + 1), *body = NULL;
+    size_t cap = 16000, n = 0, want = 0; char *r = calloc(1, cap + 1), *body = NULL;
     while (r && n < cap) {
         ssize_t k = recv(fd, r + n, cap - n, 0); if (k < 0 && errno == EINTR) continue; if (k <= 0) break;
         n += (size_t)k; r[n] = 0;
-        if (!body && (body = strstr(r, "\r\n\r\n"))) { body += 4; const char *l = strcasestr(r, "\r\nContent-Length:"); want = l && l < body ? (size_t)strtoul(l + 17, NULL, 10) : 0; if (want > 390000) { body = NULL; break; } }
+        if (!body && (body = strstr(r, "\r\n\r\n"))) { body += 4; const char *l = strcasestr(r, "\r\nContent-Length:"); want = l && l < body ? (size_t)strtoul(l + 17, NULL, 10) : 0; if (want > UPLOAD_MAX) { reply_error(fd, 413, "That file is too big. The limit is 10 MB"); body = NULL; break; }
+            size_t at = (size_t)(body - r); if (at + want > cap) { char *g = realloc(r, at + want + 1); if (!g) { body = NULL; break; } r = g; cap = at + want; body = r + at; } }
         if (body && (size_t)(r + n - body) >= want) break;
     }
     char m[8] = "", u[200] = "";
@@ -475,17 +733,35 @@ static void *serve(void *arg)
             if (!strcmp(u, "/")) reply(fd, 200, "text/html; charset=utf-8", NULL, (const char *)page_html, page_html_len);
             else if (!strcmp(u, "/api/state")) api_state(fd);
             else if (!strcmp(u, "/live") || !strcmp(u, "/live/bad")) api_live(fd, u[5] != 0);
+            else if (!strcmp(u, "/hub")) api_hub(fd);
             else if (!strcmp(u, "/api/apps")) api_apps(fd);
-            else if (!strncmp(u, "/icon/", 6)) api_icon(fd, u + 6);
-            else if (!strncmp(u, "/pic/", 5)) api_pic(fd, u + 5);
+            else if (!strncmp(u, "/icon/", 6)) api_icon(fd, u + 6, true);
+            else if (!strncmp(u, "/plain/", 7)) api_icon(fd, u + 7, false);
+            else if (!strcmp(u, "/api/fonts")) api_fonts(fd);
+            else if (!strcmp(u, "/api/music")) api_music(fd);
+            else if (!strcmp(u, "/api/music/head")) api_music_head(fd);
+            else if (!strcmp(u, "/atrac9.js")) reply(fd, 200, "text/javascript", NULL, (const char *)at9_js, at9_js_len);
+            else if (!strncmp(u, "/pic/", 5)) { if (strstr(u, "-fx-0")) { pthread_mutex_lock(&g_lock); g_moving = true; pthread_mutex_unlock(&g_lock); } api_pic(fd, u + 5); }
             else if (!strncmp(u, "/font/", 6)) api_font(fd, u + 6);
+            else if (!strncmp(u, "/wall/", 6)) api_wall(fd, u + 6);
             else reply_error(fd, 404, "not here");
         } else if (!strcmp(m, "POST") && marked) {
             if (!strcmp(u, "/api/save")) api_save(fd, body, want);
             else if (!strcmp(u, "/api/try")) api_try(fd, body, want);
             else if (!strcmp(u, "/api/off")) api_off(fd);
             else if (!strncmp(u, "/api/pic/", 9)) api_pic_put(fd, u + 9, body, want);
-            else if (!strcmp(u, "/api/restart")) { pthread_mutex_lock(&g_lock); g_want_restart = true; pthread_mutex_unlock(&g_lock); api_state(fd); }
+            else if (!strcmp(u, "/api/music")) api_music_put(fd, body, want);
+            else if (!strcmp(u, "/api/music/name")) api_music_name(fd, body, want);
+            else if (!strcmp(u, "/api/music/back")) api_music_back(fd);
+            else if (!strncmp(u, "/api/icon/", 10)) api_icon_put(fd, u + 10, body, want);
+            else if (!strncmp(u, "/api/wall/", 10)) api_wall_put(fd, u + 10, body, want);
+            else if (!strncmp(u, "/api/font/", 10)) api_font_put(fd, u + 10, body, want);
+            else if (!strncmp(u, "/api/unfont/", 12)) api_font_remove(fd, u + 12);
+            else if (!strcmp(u, "/api/restart")) {
+                char m[160]; pthread_mutex_lock(&g_lock); long n = g_want_restart ? 0 : gap_left(); if (!n) g_want_restart = true; pthread_mutex_unlock(&g_lock);
+                snprintf(m, sizeof m, "The home screen only just restarted. Wait %ld more seconds, or it can crash while nexHEN is still loading.", n);
+                if (n) reply_error(fd, 409, m); else api_state(fd);
+            }
             else if (!strcmp(u, "/api/quit")) { reply(fd, 200, "application/json", NULL, "{}", 2); say("leaving"); close(fd); usleep(200000); _exit(0); }
             else reply_error(fd, 404, "not here");
         } else reply_error(fd, 403, "not allowed");

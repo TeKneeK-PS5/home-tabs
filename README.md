@@ -4,12 +4,17 @@ Name, add and arrange the tabs on a jailbroken PS5's home screen from a page on 
 
 - Rename Games and Media, and add up to eight more tabs
 - Choose which apps go in which tab, and where new homebrew and PS4 games go
-- Draw the tab names in one of ten included fonts, with your own colors, blends, outline, size and spacing
+- Draw the tab names in one of 15 styles, or with your own font, colors, fades, outline, 3D shadow, glow and spacing
 - Or keep the PS5's own text and change its size, color, spacing and weight
 - See a preview as you edit, and try a look for 15 seconds before you keep it
-- Show your own icon on an app's home screen tile (advanced, see below)
+- Add your own fonts (TTF, OTF, WOFF or WOFF2)
+- Give any app on the home screen your own icon, from any picture
+- Play your own song as the menu music (needs a theme from [ProsperoThemes](https://github.com/Darkatek7/ProsperoThemes))
+- Sort all your apps into tabs with one button, or hide the ones you don't want to see
+- Put an icon beside a tab's name, and give each tab its own wallpaper
+- Make the open tab move: 13 effects for the name, ten for what happens around it, and 28 characters to put beside it, including Hatsune Miku in sixteen acts, a kitty, a pirate crew, a robot and a rocket. Preview each one, and set its size and speed
 - L1 and R1 move through all the tabs, in your order
-- Save your layout to a file and share it
+- Copy your style as a short code to share it, or save your whole layout to a file
 - Comes back after a restart, and steps aside if a new nexHEN version is too different
 
 ## What you need
@@ -17,7 +22,7 @@ Name, add and arrange the tabs on a jailbroken PS5's home screen from a page on 
 - A jailbroken PS5 with an ELF loader on port 9021
 - [nexHEN](https://github.com/ItsJokerZz/nexHEN). Home Tabs changes the home screen script that nexHEN loads
 
-This is an early version. Made and tested on one console with firmware 14.42. Other firmware has not been tested.
+Made and tested on one console with firmware 14.42. Other firmware has not been tested.
 
 ## Use it
 
@@ -27,15 +32,24 @@ This is an early version. Made and tested on one console with firmware 14.42. Ot
 
 To have it after every restart, add `home-tabs.elf` to your autoload list **before** nexHEN. If it runs after nexHEN it still works, but the home screen restarts one extra time.
 
-## Your own tile icon
+If your console crashes while the jailbreak loads, a wait may help. On our console, kstuff was still busy for about 50 seconds after it started. In Payload Manager, **Add Delay** puts a pause between two entries: we use 75 seconds after kstuff, and 10 seconds before nexHEN.
 
-For apps that keep putting their old icon back. There is no button for this yet.
+## Your own icons, fonts and music
 
-1. Copy a square PNG, 512 x 512, to `/data/home-tabs/icons/TITLEID.png`.
-2. In `/data/home-tabs/config.json`, add `"icons":{"TITLEID":1}`. Raise the number when you change the picture.
-3. Restart the console.
+- **Icons:** under Apps, tap one app, then **Change icon**. The picture is cut to a square. Press **Apply to PS5** to show it. Only the home screen changes; the app's own file is not touched.
+- **Tab icons and wallpapers:** under Tabs, press the pencil beside a tab. Each icon has its own size. A wallpaper is cut to 1920 x 1080 and shows behind every app in that tab. The apps' own files are not touched.
+- **Fonts:** press **Add your own font** under Style. Up to 20 fonts, 8 MB each. A shared layout file does not include the font.
+- **Menu music:** under Music, press **Choose a song**. Your phone or PC converts it, and the first 3 minutes 40 seconds play in a loop. The song goes into the ProsperoThemes theme that is on, and plays once you press **Restart home screen**. **Put the theme's music back** undoes it.
 
-Only the home screen changes. The app's own file is not touched.
+Only use pictures, fonts and songs you have the right to use, and check their licenses before you share a layout or theme.
+
+## Sorting and hiding apps
+
+**Sort my apps for me**, under Apps, makes a first guess from each app's name and ID. Apps you hid, and apps in your other tabs, stay where they are. Check the result, fix what it got wrong, then apply. **Undo sorting** takes it back.
+
+A hidden app is only left out of the home screen's tabs. It stays installed and in the Game Library, and **Show again** brings it back.
+
+nexHEN's folders work in every tab. A folder shows in each tab that has one of its apps, and opens with everything in it.
 
 ## If the home screen stays blank
 
@@ -43,15 +57,15 @@ The PS5 only accepts certain text sizes. Home Tabs uses the nearest one it knows
 
 ## Undo
 
-Press **Turn tabs off** on the page. nexHEN's own file is put back. To remove Home Tabs, turn the tabs off, take it out of your autoload list, restart, then delete `/data/home-tabs`.
+Press **Turn tabs off** under More. nexHEN's own file is put back. To remove Home Tabs, turn the tabs off, take it out of your autoload list, restart, then delete `/data/home-tabs`.
 
 ## How it stays safe
 
 - It changes one file, `/user/data/nexHEN/assets/shellui.elf`, and keeps the original in `/data/home-tabs/stock.elf`. nexHEN also writes a fresh copy each time it loads.
-- It never changes system files or the app database, which it only reads.
+- It never changes system files or the app database, which it only reads. Your own menu music goes into the theme's folder, and the theme's own file is kept in `/data/home-tabs/music`.
 - It checks nexHEN's file first and leaves it alone if anything is different from what it knows.
 - If the home screen ends by itself soon after a restart, the tabs are turned off and the original is put back.
-- Restarting the home screen carries a small risk on a jailbroken console, whoever does it. If nexHEN attaches at a bad moment, the home screen can crash, and the console's cleanup can then remove a system folder, `/user/bgft`, that the home screen needs to start. We saw this once in testing. Home Tabs therefore restarts as little as possible, and puts that folder back if it goes missing. Keep a backup of your saves.
+- Restarting the home screen carries a real risk on a jailbroken console, whoever does it. If it restarts while the jailbreak is still patching it, it can crash, and the console's cleanup can then remove a system folder, `/user/bgft`, that the home screen needs to start. We saw several home screen crashes in testing, with and without Home Tabs on. Home Tabs therefore restarts as little as possible, waits at least two minutes between two of its own restarts, and puts that folder back if it is missing. Keep a backup of your saves.
 - The page has no password. Anyone on your home network can open it, so do not open the port to the internet.
 
 The log is `/data/home-tabs/log.txt`.
@@ -62,7 +76,9 @@ Set `PS5_PAYLOAD_SDK` to [ps5-payload-sdk](https://github.com/ps5-payload-dev/sd
 
 ## License and thanks
 
-GPL-3.0-or-later, see `LICENSE`. The scripts in `js/` plug into nexHEN by ItsJokerZz (GPL-3.0). The way to find and restart the home screen's process follows Art Swap by Gary Riches (GPL-3.0-or-later). SQLite is in the public domain. The fonts in `web/fonts` are under the SIL Open Font License or the Apache License; each one's license is in `web/fonts/licenses`.
+GPL-3.0-or-later, see `LICENSE`. The scripts in `js/` plug into nexHEN by ItsJokerZz (GPL-3.0). The way to find and restart the home screen's process follows Art Swap by Gary Riches (GPL-3.0-or-later). SQLite is in the public domain. The fonts in `web/fonts` are under the SIL Open Font License or the Apache License; each one's license is in `web/fonts/licenses`. The music converter, `web/atrac9.js`, is from ProsperoThemes by Darkatek7 (GPL-3.0) and follows LibAtrac9 by Alex Barney (MIT, see `web/atrac9-license.txt`).
+
+The little Miku is fan art. Hatsune Miku © Crypton Future Media, INC. www.piapro.net. She is used under the Piapro Character License, for non-commercial use only.
 
 Made with AI help (Claude).
 

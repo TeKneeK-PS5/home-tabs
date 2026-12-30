@@ -48,15 +48,17 @@ static const char *const ANCHORS[] = {
     "var extra = folderTitleCount();",
     "return Array.isArray(list) ? fold(list, param) : list;",
 };
+/* the line after the added rows code: a folder with nothing in the open tab is not shown there */
+static const char GONE[] = "\nif (HT.on || folder.titles.every(function (t) { return rowOf(t, space) !== space; })) return true;";
 /* names the added code uses */
 static const char *const NEEDS[] = {"var LIBRARY_TITLES", "function fitRow(out, space, limit) {", "function isFolder(id)",
     "var lastFocus", "var setters", "function bump(value)", "var original = exports", "NX.elements(", "NX.react()"};
 
 /* the home screen script: from its licence header to the next one, or the end of the text */
-static bool home_part(const char *elf, size_t size, size_t *start, size_t *length)
+static bool part(const char *elf, size_t size, const char *anchor, size_t *start, size_t *length)
 {
-    if (count(elf, size, ANCHOR_LIST) != 1) return false;
-    const char *mid = find(elf, size, ANCHOR_LIST), *s = NULL;
+    if (count(elf, size, anchor) != 1) return false;
+    const char *mid = find(elf, size, anchor), *s = NULL;
     for (const char *p = mid; p > elf && mid - p < 200000 && *p; p--)
         if (*p == '/' && p[1] == '*' && (!strncmp(p + 2, "\nCopyright", 10) || !strncmp(p + 2, "\r\nCopyright", 11))) { s = p; break; }
     if (!s) return false;
@@ -64,7 +66,11 @@ static bool home_part(const char *elf, size_t size, size_t *start, size_t *lengt
     for (; e < elf + size && *e; e++)
         if (*e == '/' && e + 13 < elf + size && e[1] == '*' && (!strncmp(e + 2, "\nCopyright", 10) || !strncmp(e + 2, "\r\nCopyright", 11))) break;
     *start = (size_t)(s - elf); *length = (size_t)(e - s);
-    return *length > 20000 && *length < 200000;
+    return true;
+}
+static bool home_part(const char *elf, size_t size, size_t *start, size_t *length)
+{
+    return part(elf, size, ANCHOR_LIST, start, length) && *length > 20000 && *length < 200000;
 }
 
 static bool whole_elf(const char *elf, size_t size)
@@ -102,6 +108,61 @@ static bool swap(text_t *t, const char *old, const char *with, size_t withlen)
     return ok;
 }
 
+static bool trim(text_t *t) { while (t->n && (t->p[t->n - 1] == '\n' || t->p[t->n - 1] == ' ')) t->p[--t->n] = 0; return true; }
+
+/* one line without the spaces beside punctuation. Lines with a slash or backslash (patterns, comments) stay as they are,
+ * and so does everything in quotes; + and - are left out, because "a + +b" needs its spaces */
+static bool add_line(text_t *out, const char *s, size_t n)
+{
+    static const char free_[] = "=(){},;:?&|<>!";
+    char q = 0; bool ok = true; size_t from = 0;
+    if (!memchr(s, '/', n) && !memchr(s, '\\', n))
+        for (size_t i = 0; i < n && ok; i++) {
+            if (q) { if (s[i] == q) q = 0; }
+            else if (s[i] == '"' || s[i] == '\'') q = s[i];
+            else if (s[i] == ' ' && i && i + 1 < n && (strchr(free_, s[i - 1]) || strchr(free_, s[i + 1]))) { ok = add(out, s + from, i - from); from = i + 1; }
+        }
+    return ok && add(out, s + from, n - from) && add(out, "\n", 1);
+}
+
+/* the licence header stays as it is; below it, indentation and blank lines go */
+static bool squeeze(text_t *out, const text_t *t)
+{
+    const char *body = find(t->p, t->n, "*/");
+    size_t head = body ? (size_t)(body - t->p) + 2 : 0;
+    bool ok = add(out, t->p, head) && add(out, "\n", 1);
+    for (size_t i = head; ok && i < t->n;) {
+        while (i < t->n && (t->p[i] == ' ' || t->p[i] == '\t')) i++;
+        size_t e = i;
+        while (e < t->n && t->p[e] != '\n') e++;
+        size_t z = e;
+        while (z > i && (t->p[z - 1] == '\r' || t->p[z - 1] == ' ')) z--;
+        if (z > i) ok = add_line(out, t->p + i, z - i);
+        i = e + 1;
+    }
+    return ok;
+}
+
+/* rewrites one script section at its own length: squeezed, then our text behind it */
+static bool append_part(char *made, size_t size, const char *anchor, const char *ours, size_t len)
+{
+    size_t at, n; text_t t = {0}, out = {0};
+    if (!part(made, size, anchor, &at, &n)) return false;
+    bool ok = add(&t, made + at, n) && squeeze(&out, &t) && add(&out, ours, len) && out.n + 2 <= n;
+    if (ok) { memset(made + at, ' ', n); memcpy(made + at, out.p, out.n); made[at + n - 1] = '\n'; }
+    free(t.p); free(out.p);
+    return ok;
+}
+/* the page under a highlighted app is its own program. nexHEN runs its core and its names script in it: our script goes
+ * behind the core, which has room, and is started by the names script, which only runs there and in the quick menu.
+ * Without them a tab's wallpaper only shows until that page opens */
+static void add_hub(char *made, size_t size)
+{
+    static const char start[] = "(function(g){g.__nexhen&&g.__nexhen.hub&&g.__nexhen.hub()})(typeof globalThis!==\"undefined\"?globalThis:this);\n";
+    if (append_part(made, size, "var NX = g.__nexhen = {};", (const char *)js_hub, js_hub_len))
+        append_part(made, size, "NX.titleNames = function () {", start, sizeof start - 1);
+}
+
 static char *make(const char *elf, size_t size, const char *config, long *room, char *why, size_t whylen)
 {
     size_t at, n;
@@ -109,7 +170,7 @@ static char *make(const char *elf, size_t size, const char *config, long *room, 
     if (!patch_supported(elf, size, why, whylen) || !home_part(elf, size, &at, &n)) return NULL;
     text_t t = {0}, rows = {0}, out = {0};
     char *made = NULL;
-    bool ok = add(&t, elf + at, n) && add(&rows, (const char *)js_rows, js_rows_len) && swap(&rows, "@CONFIG@", config, strlen(config))
+    bool ok = add(&t, elf + at, n) && add(&rows, (const char *)js_rows, js_rows_len) && swap(&rows, "@CONFIG@", config, strlen(config)) && trim(&rows) && add(&rows, GONE, sizeof(GONE) - 1)
         && swap(&t, ANCHORS[0], rows.p, rows.n) && swap(&t, ANCHORS[1], "", 0) && swap(&t, ANCHORS[2], (const char *)js_fold, js_fold_len)
         && swap(&t, ANCHORS[3], "var extra = folderTitleCount() + 100;", 37);
     static const char last[] = "if (Array.isArray(list)) list = gather(list, get(original(param === SPACE ? \"media\" : SPACE)), param);\n"
@@ -117,20 +178,7 @@ static char *make(const char *elf, size_t size, const char *config, long *room, 
     ok = ok && swap(&t, ANCHORS[4], last, sizeof(last) - 1);
     if (!ok) { snprintf(why, whylen, "out of memory"); goto done; }
 
-    /* the licence header stays as it is; below it, indentation and blank lines go */
-    const char *body = find(t.p, t.n, "*/");
-    size_t head = body ? (size_t)(body - t.p) + 2 : 0;
-    ok = add(&out, t.p, head) && add(&out, "\n", 1);
-    for (size_t i = head; ok && i < t.n;) {
-        while (i < t.n && (t.p[i] == ' ' || t.p[i] == '\t')) i++;
-        size_t e = i;
-        while (e < t.n && t.p[e] != '\n') e++;
-        size_t z = e;
-        while (z > i && (t.p[z - 1] == '\r' || t.p[z - 1] == ' ')) z--;
-        if (z > i) ok = add(&out, t.p + i, z - i) && add(&out, "\n", 1);
-        i = e + 1;
-    }
-    ok = ok && add(&out, (const char *)js_tabs, js_tabs_len);
+    ok = squeeze(&out, &t) && add(&out, (const char *)js_tabs, js_tabs_len);
     if (!ok) { snprintf(why, whylen, "out of memory"); goto done; }
     *room = (long)n - (long)out.n - 2;
     if (*room < 0) { snprintf(why, whylen, "The layout is %ld characters too long. Use fewer or shorter tab names.", -*room); goto done; }
@@ -140,24 +188,29 @@ static char *make(const char *elf, size_t size, const char *config, long *room, 
     memset(made + at, ' ', n);
     memcpy(made + at, out.p, out.n);
     made[at + n - 1] = '\n';
+    add_hub(made, size);
 done:
     free(t.p); free(rows.p); free(out.p);
     return made;
 }
 
-/* a long app list does not have to fit: the home screen gets it from the app a moment after it starts */
+/* empties one list in the layout: "apps":{...} becomes "apps":{} */
+static bool drop_list(char *s, const char *key)
+{
+    char *a = strstr(s, key); bool in = false;
+    if (!a) return false;
+    char *e = a += strlen(key);
+    for (; *e && (in || *e != '}'); e++) { if (*e == '\\' && e[1]) e++; else if (*e == '"') in = !in; }
+    memmove(a, e, strlen(e) + 1);
+    return true;
+}
+/* long app and icon lists do not have to fit: the home screen gets them from the app a moment after it starts */
 char *patch_make(const char *elf, size_t size, const char *config, long *room, char *why, size_t whylen)
 {
-    char *made = make(elf, size, config, room, why, whylen);
-    const char *a = strstr(config, "\"apps\":{");
-    if (made || *room >= 0 || !a) return made;
-    const char *e = a += 8; bool in = false;
-    for (; *e && (in || *e != '}'); e++) { if (*e == '\\' && e[1]) e++; else if (*e == '"') in = !in; }
-    char *s = malloc(strlen(config) + 1);
-    if (!s) return NULL;
-    size_t n = (size_t)(a - config); memcpy(s, config, n); strcpy(s + n, e);
-    made = make(elf, size, s, room, why, whylen);
-    if (made) why[0] = 0;
+    static const char *const KEYS[] = {"\"apps\":{", "\"icons\":{", "\"walls\":{"};
+    char *made = make(elf, size, config, room, why, whylen), *s = made || *room >= 0 ? NULL : strdup(config);
+    for (int i = 0; s && !made && *room < 0 && i < 3; i++)
+        if (drop_list(s, KEYS[i])) { made = make(elf, size, s, room, why, whylen); if (made) why[0] = 0; }
     free(s);
     return made;
 }

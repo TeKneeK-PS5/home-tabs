@@ -1,11 +1,11 @@
 // node home.js <patched.elf> <layout.json>: runs the changed scripts in a small stand-in for the PS5 home screen. GPL-3.0-or-later
 const fs=require('fs'),vm=require('vm'),A=require('assert');
 const d=fs.readFileSync(process.argv[2],'latin1'),C=JSON.parse(fs.readFileSync(process.argv[3],'utf8')),Y=C.style;
-const m=d.indexOf('g.__nexhen = {}'),b=d.slice(d.lastIndexOf('\0',m)+1,d.indexOf('\0',m)),cut=[...b.matchAll(/\/\*\r?\nCopyright \(C\) 2026/g)].map(x=>x.index);
+const m=d.search(/g\.__nexhen ?= ?\{\}/),b=d.slice(d.lastIndexOf('\0',m)+1,d.indexOf('\0',m)),cut=[...b.matchAll(/\/\*\r?\nCopyright \(C\) 2026/g)].map(x=>x.index);
 const parts=cut.map((x,i)=>b.slice(x,cut[i+1]));parts.forEach((p,i)=>new vm.Script(p,{filename:'part'+i}));
-const src=['g.__nexhen = {}','NX.titleNames = ','patchListRecoil'].map(k=>parts.find(p=>p.includes(k))).join('\n');
+const src=[/g\.__nexhen ?= ?\{\}/,/NX\.titleNames ?= ?/,/patchListRecoil/].map(k=>parts.find(p=>k.test(p))).join('\n');
 const out=[],S=Symbol('el'),mk=(t,p)=>Object.freeze({$$typeof:S,type:t,key:null,ref:null,props:Object.freeze(p||{})}),ex={jsx:mk,jsxs:mk};
-const React={Component:function(p){this.props=p},createElement:(t,p)=>mk(t,p),memo:x=>x,useState:v=>[v,()=>{}],useEffect:f=>f()};
+const React={Component:function(p){this.props=p},createElement:(t,p)=>mk(t,p),memo:x=>x,useState:v=>[typeof v==='function'?v():v,()=>{}],useEffect:f=>f()};
 const vals=new Map(),get=a=>a.read?a.read(get):vals.has(a)?vals.get(a):a.init,jotai={Provider:1,atom:(r,w)=>typeof r==='function'?{read:r,write:w}:{init:r,write(){}}};
 const T=id=>({id:'exp-'+id,titleId:id,experienceName:id,hubUri:'pshome:gamehub?titleId='+id});
 const G=['PPSA99318','THEM00001','PPSA01547','CUSA00486','PPSA98510','PPSA50011','PPSA14435','PPSA23801','PPSA77711','PPSA99477',...Array.from({length:12},(_,i)=>'PPSA0'+(2000+i)),'NPXS40071'].map(T);
@@ -14,7 +14,12 @@ const base={game:{init:G,write(){}},media:{init:M,write(){}}},fam=s=>base[s]||{i
 const list={default:fam},asked=[],loader={BROKEN_HUB_URI:'x',default:()=>({loadMany:k=>{asked.push(k);return Promise.resolve(k.map(q=>new Array(q.maxTiles).fill(0)))}})};
 const mods={46:list,7:jotai,285:loader,980:{useSpaceFocus:()=>({focusSpaceDefaultPosition(){}})}},req=Object.assign(id=>mods[id],{m:{},c:{}});for(const k in mods){req.c[k]={i:k,l:true,exports:mods[k]};req.m[k]=1}
 const dll=Object.assign(()=>({}),{c:{1:{exports:React},2:{exports:ex}}}),timers=[];let clock=1e6;
-const w={console:{log:x=>out.push(x)},setTimeout:f=>timers.push(f),clearTimeout(){},setInterval:()=>0,base_dll:dll,__nexhenRequire:req,__nexhenHidePsn:true};w.Date={now:()=>clock};let answer={status:404,responseText:''},sent=0;w.XMLHttpRequest=function(){this.open=(m,u)=>A.equal(u,'http://127.0.0.1:8097/live');this.send=()=>{sent++;Object.assign(this,answer);answer==='down'?this.onerror():this.onload()}};w.globalThis=w;vm.createContext(w);vm.runInContext(src,w);
+const w={console:{log:x=>out.push(x)},setTimeout:f=>timers.push(f),clearTimeout(){},setInterval:()=>0,base_dll:dll,__nexhenRequire:req,__nexhenHidePsn:true,...(process.argv[4]?{__nexhenFolders:[{name:'Retro',titles:['PPSA99318','PPSA01665'],icon:''},{name:'Mixed',titles:['PPSA02003','PPSA99477'],icon:''}]}:{})};w.Date={now:()=>clock};let answer={status:404,responseText:''},sent=0;w.XMLHttpRequest=function(){this.open=(m,u)=>A.equal(u,'http://127.0.0.1:8097/live');this.send=()=>{sent++;Object.assign(this,answer);answer==='down'?this.onerror():this.onload()}};w.globalThis=w;vm.createContext(w);vm.runInContext(src,w);
+if(process.argv[4]){const H=w.__homeTabs,run=()=>timers.splice(0).forEach(f=>f()),show=s=>get(list.default(s)).map(t=>/^nexhen-folder-/.test(t.id)?'['+t.experienceName+']':t.titleId);
+ base.game.init=['PPSA99318','PPSA01547','PPSA01665','PPSA02003','PPSA99477','NPXS40071'].map(T);base.media.init=['ELNA00001','NPXS40139'].map(T);
+ const F={tabs:[{id:'game',name:''},{id:'t1',name:'One'},{id:'t2',name:'Two'},{id:'media',name:''}],apps:{t1:'PPSA99318 PPSA01665 PPSA99477',t2:'PPSA01547'},brew:'',ps4:'',max:36,style:{},walls:{t1:3}};answer={status:200,responseText:JSON.stringify(F)};for(let i=0;i<4;i++)run();
+ H.set('');A.deepEqual(show('game'),['[Mixed]','NPXS40071']);H.set('t1');A.deepEqual(show('game').filter(x=>x!=='NPXS40071'),['[Retro]','[Mixed]']);A.equal(get(list.default('game'))[0].bgImagePath.uri,'/user/data/home-tabs/walls/t1.png?ts=3');H.set('t2');A.deepEqual(show('game').filter(x=>x!=='NPXS40071'),['PPSA01547']);A.deepEqual(show('media'),['ELNA00001','NPXS40139']);
+ const many=Array.from({length:30},(_,i)=>'PPSA0'+(3000+i));base.game.init=[...many,'PPSA99318','NPXS40071'].map(T);F.apps={};answer={status:200,responseText:JSON.stringify(F)};run();run();H.set('');A(show('game').length>30,'a long row stays long with folders: '+show('game').length);console.log('folders PASS');process.exit(0)}
 const H=w.__homeTabs,ids=s=>get(list.default(s)).map(t=>t.titleId),tabs=C.tabs.map(t=>t.id),own={};for(const k in C.apps)C.apps[k].split(' ').forEach(x=>own[x]=k);
 const brew=x=>!/^(PPSA[0-4]|CUSA|NPX)/.test(x),want=(x,home)=>own[x]||(/^CUSA/.test(x)?C.ps4:brew(x)?C.brew:'')||home;
 const V=id=>mk('RCTVirtualTextObject',{id}),press=[];
@@ -49,4 +54,12 @@ answer={status:200,responseText:'{bad'};run();answer={status:500,responseText:''
 const own1=x=>({...T(x),iconPath:{uri:'file:///user/app/'+x+'/sce_sys/icon0.png?ts=5',w:1}}),I1=own1('THEM00001'),I2=own1('PPSA99318');base.game.init=[I1,I2,...G.slice(2)];
 answer={status:200,responseText:JSON.stringify({...N,tabs:N.tabs.slice(0,1).concat({id:'game',name:''}),brew:'',apps:{game:'THEM00001 PPSA99318'},icons:{THEM00001:7}})};run();
 {const r=()=>get(list.default('game')),a=r().find(t=>t.titleId==='THEM00001');A.deepEqual({...a.iconPath},{uri:'file:///user/data/home-tabs/icons/THEM00001.png?ts=7',w:1});A.equal(r().find(t=>t.titleId==='THEM00001'),a,'the same tile each time');A.equal(I1.iconPath.uri.slice(-4),'ts=5');A.equal(r().find(t=>t.titleId==='PPSA99318'),I2)}
+// hidden apps are in no tab, a tab's wallpaper is on all its tiles and only there, and nexHEN's folders work in every tab
+{const bg=x=>({...T(x),bgImagePath:{uri:'/user/app/'+x+'/sce_sys/pic0.dds?ts=',k:1}});base.game.init=['PPSA99318','PPSA01547','PPSA01665','PPSA02003','PPSA02004','NPXS40071'].map(bg);base.media.init=[bg('PLDM00001'),{...T('ELNA00001'),bgImagePath:null},bg('NPXS40139')];
+ const W={tabs:[{id:'game',name:''},{id:'t1',name:'One'},{id:'media',name:''}],apps:{'-':'PPSA01547 PLDM00001',t1:'PPSA99318 PPSA01665'},brew:'',ps4:'',max:36,style:{},walls:{t1:5,media:6}},set=x=>{answer={status:200,responseText:JSON.stringify(x)};run()};
+ set(W);const r=s=>get(list.default(s)),uri=(s,x)=>r(s).find(t=>t.titleId===x).bgImagePath.uri;
+ H.set('');A.deepEqual(ids('game'),['PPSA02003','PPSA02004','NPXS40071']);A.equal(uri('game','PPSA02003'),'/user/app/PPSA02003/sce_sys/pic0.dds?ts=');A.deepEqual(ids('media'),['ELNA00001','NPXS40139']);A.equal(uri('media','ELNA00001'),'/user/data/home-tabs/walls/media.png?ts=6');
+ H.set('t1');A.deepEqual(ids('game').filter(x=>!/^NPX/.test(x)),['PPSA99318','PPSA01665']);A.deepEqual({...r('game')[0].bgImagePath},{uri:'/user/data/home-tabs/walls/t1.png?ts=5',k:1});A.equal(r('game')[0],r('game')[0],'the same tile each time');
+ set({...W,walls:{}});H.set('t1');A.equal(uri('game','PPSA99318'),'/user/app/PPSA99318/sce_sys/pic0.dds?ts=')}
+if(!process.argv[4]){const{execFileSync:x}=require('child_process');console.log(String(x(process.execPath,[__filename,process.argv[2],process.argv[3],'folders'])).trim().split('\n').pop())}
 const bad=out.filter(x=>/failed|not patched|could not/.test(x)&&!/viewer|options|selected|layout not used/.test(x));A(!bad.length,bad.join('\n'));console.log(out.find(x=>/ tabs, react /.test(x)),'\nPASS',process.argv[3]);

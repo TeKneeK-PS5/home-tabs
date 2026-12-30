@@ -4,7 +4,7 @@
 var NX = g.__nexhen, HT = g.__homeTabs;
 if (!NX || !HT) return;
 var C, S, NAME, ORDER, PRE = "space-switcher-", MAX = 62;
-var broken = {}, said = {}, hear = [], faded = [], raw = {}, current = "game", moved = 0, bad = 0, late = 0, R = NX.react();
+var still = false, broken = {}, said = {}, hear = [], faded = [], raw = {}, current = "game", moved = 0, bad = 0, late = 0, R = NX.react();
 function read() {
 C = HT.c; S = C.style || {}; NAME = {}; ORDER = [];
 (C.tabs || []).forEach(function (t) { ORDER.push(t.id); NAME[t.id] = S.caps ? String(t.name).toUpperCase() : t.name; });
@@ -54,11 +54,75 @@ hear.push(st[1]);
 return function () { var at = hear.indexOf(st[1]); if (at !== -1) hear.splice(at, 1); };
 }, []);
 }
+/* shows "own", or "plain" when the PS5 throws on it */
+function guard(told) {
 function Safe(p) { R.Component.call(this, p); this.state = {}; }
-if (R && R.Component) {
+if (!R || !R.Component) return Safe;
 Safe.prototype = Object.create(R.Component.prototype);
-Safe.getDerivedStateFromError = function () { bad = 1; log("bad", "text style refused"); return {no: 1}; };
+Safe.getDerivedStateFromError = function () { told(); return {no: 1}; };
 Safe.prototype.render = function () { return this.props[this.state.no ? "plain" : "own"]; };
+return Safe;
+}
+var Safe = guard(function () { bad = 1; log("bad", "text style refused"); });
+var Calm = guard(function () { log("calm", "moving names refused"); });
+/* what moves in the open tab comes from the page: {tab: [{p: picture, b: [left, top, width, height], d: ms, o x y r s: [[times], [values]], c: clip, k: [inside]}]} */
+var scenes = {};
+function scene(v) {
+var s = scenes[v], x;
+if (s) return s.d;
+scenes = {};
+s = scenes[v] = {};
+x = new X();
+x.onload = function () {
+try { s.d = JSON.parse(x.responseText); setTimeout(tell, 0); } catch (e) { log("scene", "movement not used"); }
+};
+x.onerror = x.ontimeout = function () { setTimeout(function () { if (scenes[v] === s) { scenes = {}; tell(); } }, 5000); };
+x.timeout = 5000;
+x.open("GET", "http://127.0.0.1:8097/pic/" + v + "-fx-0");
+x.send();
+}
+/* plays it. The still name stays until every picture is there, and everything rests while a game is open. The home screen draws its
+bar again and again, so the moving parts are made once and kept: making them anew each time brought the home screen down */
+function Move(p) {
+var A = p.ui.Animated, all = R.useState(function () { return {v: {}, n: 0, got: 0}; })[0], done = R.useState(false);
+function there() { if (++all.got === all.n) done[1](true); }
+function once() { var is; return function () { if (!is) { is = 1; there(); } }; }
+function make(l, i) {
+var b = l.b, turn = [], st = {position: "absolute", left: b[0], top: b[1], width: b[2], height: b[3]}, f;
+/* what stays the same needs no clock, and a clock nobody uses would run on for good */
+function at(k) {
+var o = k === "r" ? l[k][1].map(function (n) { return n + "deg"; }) : l[k][1];
+if (o.every(function (n) { return n === o[0]; })) return o[0];
+f = 1;
+return (all.v[l.d] || (all.v[l.d] = new A.Value(0))).interpolate({inputRange: l[k][0], outputRange: o});
+}
+if (l.x) turn.push({translateX: at("x")});
+if (l.y) turn.push({translateY: at("y")});
+if (l.r) turn.push({rotate: at("r")});
+if (l.s) turn.push({scale: at("s")});
+if (l.h) turn.push({scaleY: at("h")});
+if (turn.length) st.transform = turn;
+if (l.o) st.opacity = at("o");
+if (!l.p) return R.createElement(f ? A.View : p.ui.View, {key: i, style: st}, l.k.map(make));
+all.n++;
+f = f ? A.Image : p.img;
+return R.createElement(f, {key: i, style: st, source: {uri: "http://127.0.0.1:8097/pic/" + p.v + "-" + l.p}, onLoad: f = once(), onError: f});
+}
+if (!all.kids) all.kids = p.scene.map(make);
+R.useLayoutEffect(function () {
+if (p.still || !done[0]) return undefined;
+var runs = Object.keys(all.v).map(function (d) {
+var run = A.loop(A.timing(all.v[d], {toValue: 1, duration: +d, easing: function (t) { return t; }, useNativeDriver: true}));
+run.start();
+return run;
+});
+return function () { runs.forEach(function (r) { r.stop(); }); };
+}, [p.still, done[0]]);
+/* while it rests the plain name shows, not parts frozen halfway */
+var on = done[0] && !p.still;
+return R.createElement(p.ui.View, {style: p.box}, [
+R.createElement(p.ui.View, {key: 0, style: {opacity: on ? 0 : 1}}, p.plain),
+R.createElement(p.ui.View, {key: 1, style: {position: "absolute", left: 0, top: 0, width: p.box.width, height: p.box.height, opacity: on ? 1 : 0}}, all.kids)]);
 }
 function Label(p) {
 listen();
@@ -68,16 +132,20 @@ function make(more) {
 if (name) more.children = more.accessibilityLabel = name;
 return Object.assign({}, text, {props: Object.assign({}, text.props, more)});
 }
-var art = S.pic && S.pic[p.tab], v = art && S.pic.v, own, Img;
-if (art) try { Img = HT.img(); } catch (e) { }
+var art = S.pic && S.pic[p.tab], v = art && S.pic.v, own, Img, U;
+if (art) try { U = HT.ui(); Img = U.Image; } catch (e) { }
 if (art && !Img) { late = 1; art = 0; }
 if (art && broken[v]) { bad = 1; art = 0; }
 /* a name drawn as a picture: it takes the room of the text line, its glow hangs over */
-if (art) own = R.createElement(Img, {source: {uri: "http://127.0.0.1:8097/pic/" + v + "-" + p.tab + "-" + (lit ? 1 : 0)},
-style: {width: art[0], height: art[1], marginHorizontal: -art[2], marginVertical: (48 - art[1]) / 2, opacity: lit ? 1 : typeof S.dim === "number" ? S.dim : 0.6},
-accessibilityLabel: name,
+if (art) {
+var box = {width: art[0], height: art[1], marginHorizontal: -art[2], marginVertical: (48 - art[1]) / 2}, move = lit && S.pic.fx && scene(v), pic = function (style) {
+return R.createElement(Img, {key: "p", source: {uri: "http://127.0.0.1:8097/pic/" + v + "-" + p.tab + "-" + (lit ? 1 : 0)}, style: style, accessibilityLabel: name,
 onLoad: function () { log("shown" + v, "name pictures shown"); },
-onError: function () { log("broken" + v, "name pictures failed"); if (!broken[v]) { broken[v] = bad = 1; tell(); } }});
+onError: function () { log("broken" + v, "name pictures failed"); if (!broken[v]) { broken[v] = bad = 1; tell(); } }}); };
+if (lit && art[3] && S.pic.fx) box = {width: art[0], height: art[1], marginLeft: -art[2], marginRight: art[3] - art[2], marginVertical: box.marginVertical};
+own = pic(Object.assign({opacity: lit ? 1 : typeof S.dim === "number" ? S.dim : 0.6}, box));
+if (move && move[p.tab]) own = R.createElement(Calm, {key: "m" + v, plain: own, own: R.createElement(Move, {ui: U, img: Img, v: v, scene: move[p.tab], plain: pic({width: art[0], height: art[1]}), box: box, still: still})});
+}
 else own = make({style: dress(Array.isArray(base) ? base[0] : base, lit)});
 return R.createElement(Safe, {key: JSON.stringify(S) + !!art, plain: make({}), own: own});
 }
@@ -126,6 +194,8 @@ var x = new X(), done = false;
 function next(ms) { if (!done) { done = true; setTimeout(pull, ms); } }
 x.onload = function () {
 try {
+var open = !!x.getResponseHeader && x.getResponseHeader("X-Open") === "1";
+if (open !== still) { still = open; if (S.pic && S.pic.fx) tell(); }
 if (x.status === 200 && x.responseText !== last) {
 var c = JSON.parse(x.responseText);
 if (last || JSON.stringify(c) !== JSON.stringify(HT.c)) { bad = 0; HT.use(c); read(); tell(); NX.log("tabs", "layout changed, " + ORDER.length + " tabs"); }
