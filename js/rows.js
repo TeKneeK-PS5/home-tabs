@@ -11,6 +11,15 @@ if (typeof id !== "string") return home;
 var t = NX.has(OWN, id) ? OWN[id] : /^CUSA/.test(id) ? TC.ps4 : !/^(PPSA[0-4]|CUSA|NPX|PCS|PLAS|PCJS|ELJ)/.test(id) ? TC.brew : "";
 return t && LIVE[t] === true ? t : home;
 }
+/* the PS5 has two libraries, each its own tile. Without a choice each is in the tabs of its own row */
+var LIBS = {NPXS40071: "game", NPXS40139: "media"};
+function isLib(t) { return !!t && NX.has(LIBS, t.titleId); }
+function libIn(id, want) {
+var k = LIBS[id], s = TC.lib && TC.lib[k];
+s = typeof s === "string" ? s.split(" ").filter(function (t) { return LIVE[t] === true; }) : [];
+return s.length ? s.indexOf(want) !== -1 : (k === "media") === (want === "media");
+}
+function inTab(t, want, home) { return t && (isLib(t) ? libIn(t.titleId, want) : isFolder(t.id) || rowOf(t.titleId, home) === want); }
 function wanted(space) { return space === SPACE && HT.on || space; }
 var drawn = {};
 function mine(map, id) { return map && typeof id === "string" && NX.has(map, id) && map[id]; }
@@ -27,23 +36,26 @@ if (!v && !w) return t;
 if (k && k.from === t && k.v === v && k.w === w) return k.to;
 var to = NX.copy(t);
 if (v) to.iconPath = path(t.iconPath, "icons/" + t.titleId, v);
-if (w) { trace("wall|" + tab, "wallpaper for " + tab + ", was " + NX.show(t.bgImagePath, 90)); to.bgImagePath = path(t.bgImagePath, "walls/" + tab, w); }
+if (w) to.bgImagePath = path(t.bgImagePath, "walls/" + tab, w);
 drawn[tab + t.id] = {from: t, v: v, w: w, to: to};
 return to;
 }
 function pick(list, space) {
-var want = wanted(space), out = list.filter(function (t) {
-return t && (t.titleId === LIBRARY_TITLES[space] || isFolder(t.id) || rowOf(t.titleId, space) === want);
-});
+var want = wanted(space), out = list.filter(function (t) { return inTab(t, want, space); });
 trace("pick|" + want, want + " tab: " + list.length + " in, " + out.length + " out");
-return (out.length ? out : list).map(function (t) { return icon(t, want); });
+/* a row is never empty: without apps it keeps its library */
+if (!out.length) out = list.filter(function (t) { return t && t.titleId === LIBRARY_TITLES[space]; });
+if (!out.length) out = list.slice();
+/* libraries go last, but the PS5 was seen to leave its library out of a long row, so none is past the ninth place */
+var libs = out.filter(isLib), rest = out.filter(function (t) { return !isLib(t); }), at = 9 - libs.length;
+out = rest.slice(0, at).concat(libs, rest.slice(at));
+return out.map(function (t) { return icon(t, want); });
 }
 function gather(list, more, space) {
 if (!Array.isArray(more)) return list;
-var want = wanted(space), have = {}, cut = list.length;
-list.forEach(function (t, i) { if (t) { have[t.titleId] = true; if (t.titleId === LIBRARY_TITLES[space]) cut = i; } });
-more = more.filter(function (t) { return t && have[t.titleId] !== true && rowOf(t.titleId, "") === want; });
-return more.length ? list.slice(0, cut).concat(more, list.slice(cut)) : list;
+var want = wanted(space), have = {};
+list.forEach(function (t) { if (t) have[t.titleId] = true; });
+return list.concat(more.filter(function (t) { return t && have[t.titleId] !== true && inTab(t, want, ""); }));
 }
 var HT = g.__homeTabs = {c: TC, on: "", ui: function () { return nativeModule(); }, sizes: function () {
 var f = (requireQuiet(5) || {}).FontSizePS || (nativeModule() || {}).FontSizePS || {};

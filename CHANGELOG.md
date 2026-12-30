@@ -1,5 +1,10 @@
 # Changes
 
+## 1.0.1
+
+- Choose which tabs show the Game Library and the App Library. Both can be in the same tab
+- The library tile was missing from tabs with many apps. It is now ninth in a long row, and shows
+
 ## 1.0.0
 
 - Change an app's home screen icon from the page

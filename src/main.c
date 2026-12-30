@@ -30,7 +30,7 @@
 #include "at9js.h"
 #include "patch.h"
 
-#define VERSION "1.0.0"
+#define VERSION "1.0.1"
 #define PICS_MAX 900 /* a name: 0 other tab, 1 open tab, 2 to 99 its moving parts. Tab "fx": 0 the movement itself as JSON, 1 and up shared pictures */
 #define PORT 8097
 #ifdef HOST

@@ -51,6 +51,8 @@ A hidden app is only left out of the home screen's tabs. It stays installed and 
 
 nexHEN's folders work in every tab. A folder shows in each tab that has one of its apps, and opens with everything in it.
 
+The PS5 has two library tiles: Game Library for games, and App Library for streaming apps. Tick the tabs that show each one under Apps, **New apps and libraries**. Until you choose, App Library is in Media and Game Library is in every other tab. A tab with nothing else in it keeps its library. In a long row the libraries are the last of the first nine tiles.
+
 ## If the home screen stays blank
 
 The PS5 only accepts certain text sizes. Home Tabs uses the nearest one it knows, and falls back to plain text if a look is refused. If the home screen is still blank, delete `/data/home-tabs/config.json` over FTP and restart the console. Your layout goes back to the start.

@@ -60,6 +60,15 @@ answer={status:200,responseText:JSON.stringify({...N,tabs:N.tabs.slice(0,1).conc
  set(W);const r=s=>get(list.default(s)),uri=(s,x)=>r(s).find(t=>t.titleId===x).bgImagePath.uri;
  H.set('');A.deepEqual(ids('game'),['PPSA02003','PPSA02004','NPXS40071']);A.equal(uri('game','PPSA02003'),'/user/app/PPSA02003/sce_sys/pic0.dds?ts=');A.deepEqual(ids('media'),['ELNA00001','NPXS40139']);A.equal(uri('media','ELNA00001'),'/user/data/home-tabs/walls/media.png?ts=6');
  H.set('t1');A.deepEqual(ids('game').filter(x=>!/^NPX/.test(x)),['PPSA99318','PPSA01665']);A.deepEqual({...r('game')[0].bgImagePath},{uri:'/user/data/home-tabs/walls/t1.png?ts=5',k:1});A.equal(r('game')[0],r('game')[0],'the same tile each time');
- set({...W,walls:{}});H.set('t1');A.equal(uri('game','PPSA99318'),'/user/app/PPSA99318/sce_sys/pic0.dds?ts=')}
+ set({...W,walls:{}});H.set('t1');A.equal(uri('game','PPSA99318'),'/user/app/PPSA99318/sce_sys/pic0.dds?ts=');
+ // each library in the tabs ticked for it, both in one tab too; a tab with nothing else keeps its own, and a tab that is gone does not count
+ const GL='NPXS40071',AL='NPXS40139',lib=(l,o={})=>{set({...W,lib:l,...o});return[['','game'],['t1','game'],['','media']].map(([t,s])=>{H.set(t);const r=ids(s);A.equal(new Set(r).size,r.length);return(r.includes(GL)?'G':'')+(r.includes(AL)?'A':'')}).join()};
+ for(const l of[undefined,'t1',{game:'t7'},{}])A.equal(lib(l),'G,G,A');
+ A.equal(lib({game:'t1',media:'t1'}),',GA,');H.set('');A.deepEqual(ids('game'),['PPSA02003','PPSA02004']);A.deepEqual(ids('media'),['ELNA00001']);
+ A.equal(lib({game:'t1',media:'t1 media'}),',GA,A');A.equal(lib({game:'game media'}),'G,,GA');A.equal(lib({media:'game t1 media'}),'GA,GA,A');A.equal(lib({game:'-',media:'-'}),',,');
+ {const keep=base.game.init;base.game.init=[...Array.from({length:20},(_,i)=>bg('PPSA0'+(3000+i))),bg(GL)];
+  set({...W,lib:{game:'game'}});H.set('');let l=ids('game');A.equal(l.indexOf(GL),8,'a long row has its library ninth');A.equal(l.length,21);A.equal(new Set(l).size,21);A.equal(l[7],'PPSA03007');A.equal(l[9],'PPSA03008');
+  set({...W,lib:{media:'game media'}});l=ids('game');A.deepEqual([l.indexOf(AL),l.indexOf(GL)].sort(),[7,8],'both are in the first nine');A.equal(l.length,22);A.equal(new Set(l).size,22);base.game.init=keep}
+ A.equal(lib({game:'t1'},{apps:{'-':'PPSA02003 PPSA02004 PPSA01547 PPSA99318 PPSA01665'}}),'G,G,A');H.set('');A.deepEqual(ids('game'),[GL])}
 if(!process.argv[4]){const{execFileSync:x}=require('child_process');console.log(String(x(process.execPath,[__filename,process.argv[2],process.argv[3],'folders'])).trim().split('\n').pop())}
 const bad=out.filter(x=>/failed|not patched|could not/.test(x)&&!/viewer|options|selected|layout not used/.test(x));A(!bad.length,bad.join('\n'));console.log(out.find(x=>/ tabs, react /.test(x)),'\nPASS',process.argv[3]);
