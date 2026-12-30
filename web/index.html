@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Home Tabs</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+:root{color-scheme:dark;--bg:#10203f;--deep:#0a1530;--lift:#1b3160;--line:#36508a;--ink:#f3f7ff;--soft:#b3c3e6;--go:#4fe0d8;--hot:#ff5fae}
+*{box-sizing:border-box;min-width:0}html{scroll-padding-top:230px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif;overflow-x:clip;padding-bottom:120px}
+main,.bar>div{max-width:1100px;margin:auto;padding-inline:max(16px,env(safe-area-inset-left))}
+h1{font-size:26px;line-height:1.1;margin:18px 0 2px}h2{font-size:21px;margin:0}details{border-bottom:1px solid var(--line);padding-bottom:4px}details[open]{padding-bottom:24px}summary{display:flex;align-items:center;justify-content:space-between;min-height:60px;cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}summary::after{content:"";width:10px;height:10px;margin-right:8px;border:solid var(--go);border-width:0 3px 3px 0;transform:rotate(45deg);transition:transform .15s}details[open]>summary::after{transform:rotate(225deg)}@media(prefers-reduced-motion:reduce){summary::after{transition:none}}p{margin:0 0 12px;color:var(--soft);max-width:68ch}
+button,input,select{font:inherit;color:inherit}button{min-height:44px;border:1px solid var(--line);background:var(--lift);border-radius:12px;padding:0 14px;cursor:pointer}
+button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+input[type=text],input[type=search],select{min-height:44px;font-size:16px;border:1px solid var(--line);background:var(--deep);border-radius:12px;padding:0 12px;width:100%}
+#tv{position:sticky;top:0;z-index:2;margin:14px 0 0;padding:max(8px,env(safe-area-inset-top)) 0 14px;box-shadow:0 6px 18px #0008;background:radial-gradient(120% 130% at 85% 110%,#2b7f9d 0,#1f4b82 38%,#142a56 70%,#0d1a3a 100%);overflow:hidden}
+#tv>div{max-width:1100px;margin:auto}
+#tabs{display:flex;align-items:center;overflow-x:auto;padding:6px 16px;scrollbar-width:none;min-height:56px}
+#tabs button{all:unset;flex:none;cursor:pointer;white-space:pre;line-height:1.25;padding:4px}#tabs button:focus-visible{outline:3px solid var(--go)}
+#row{display:flex;gap:10px;overflow-x:auto;padding:12px 16px 4px;scrollbar-width:none;align-items:flex-start;min-height:98px}
+#row img,#row i{flex:none;width:56px;height:56px;border-radius:12px;background:#0006;object-fit:cover}#row img:first-child{width:78px;height:78px;border-radius:14px;outline:3px solid #fff;outline-offset:3px;margin-right:6px}
+#row span{align-self:center;color:var(--soft)}
+#list{display:grid;gap:8px;padding:0;margin:12px 0;list-style:none}#list li{display:grid;grid-template-columns:minmax(0,1fr) 44px 44px 44px;gap:6px}#list button{padding:0}
+.apps{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:12px 10px;margin-top:14px}
+.apps button{all:unset;cursor:pointer;text-align:center;font-size:13px;line-height:1.25;border-radius:14px;padding:5px}
+.apps img{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px;background:var(--deep)}.apps b{display:block;font-weight:600;margin-top:5px;overflow-wrap:anywhere}.apps small{font-size:13px;color:var(--go)}
+.apps [aria-pressed=true]{background:var(--hot);color:#1d0512}.apps [aria-pressed=true] small{color:#1d0512}.apps button:focus-visible{outline:3px solid var(--go)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px 26px;margin-top:12px}
+label{display:block}.r{display:flex;justify-content:space-between}input[type=range]{width:100%;height:36px;accent-color:var(--go)}
+.k{display:flex;align-items:center;gap:12px;min-height:44px}.k input[type=checkbox]{width:24px;height:24px;accent-color:var(--go)}input[type=color]{width:64px;height:44px;padding:3px;border:1px solid var(--line);border-radius:12px;background:var(--deep)}
+.w{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.w>*{width:auto}
+.bar{position:fixed;inset:auto 0 0;background:var(--deep);border-top:1px solid var(--line);padding:10px 0 max(10px,env(safe-area-inset-bottom))}.bar>div{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#say{flex:1 1 180px;font-size:15px;color:var(--soft)}#say.bad{color:#ffb3b3}.go{background:var(--go);border-color:var(--go);color:#05201f;font-weight:700}
+#move{display:flex;gap:8px;overflow-x:auto;flex:1 1 100%}#move button{flex:none;background:var(--hot);border-color:var(--hot);color:#1d0512;font-weight:600}[hidden]{display:none!important}
+#looks{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}#looks button{min-height:96px;padding:8px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;background:#16305f;min-width:0;overflow:hidden}#looks [aria-pressed=true]{outline:3px solid var(--go);outline-offset:-1px}#looks small{font-size:13px;color:var(--soft)}.pt{font-size:22px}
+@font-face{font-family:"T audiowide";src:url(/font/audiowide) format("woff2")}@font-face{font-family:"T orbitron";src:url(/font/orbitron) format("woff2")}@font-face{font-family:"T fredoka";src:url(/font/fredoka) format("woff2")}@font-face{font-family:"T chewy";src:url(/font/chewy) format("woff2")}@font-face{font-family:"T bungee";src:url(/font/bungee) format("woff2")}@font-face{font-family:"T righteous";src:url(/font/righteous) format("woff2")}@font-face{font-family:"T monoton";src:url(/font/monoton) format("woff2")}@font-face{font-family:"T pressstart2p";src:url(/font/pressstart2p) format("woff2")}@font-face{font-family:"T pacifico";src:url(/font/pacifico) format("woff2")}@font-face{font-family:"T permanentmarker";src:url(/font/permanentmarker) format("woff2")}
+@media(min-width:800px) and (min-height:700px){#row{min-height:136px}#row img,#row i{width:76px;height:76px}#row img:first-child{width:112px;height:112px}}@media(max-height:480px){#tv{position:static}}
+</style></head><body><main>
+<h1>Home Tabs</h1><p id="top">Reading your console…</p>
+</main><div id="tv"><div><div id="tabs"></div><div id="row"></div></div></div><main>
+<details id="sec-tabs" open><summary><h2>Tabs</h2></summary><p>Games and Media are built into the PS5, so they can be renamed and moved but not removed. Leave either name empty to keep the PS5's own word.</p>
+<ul id="list"></ul><button id="add">Add a tab</button>
+</details>
+<details id="sec-apps" open><summary><h2>Apps</h2></summary><p>Tap apps to pick them, then choose a tab at the bottom of the screen.</p>
+<div class="two"><label for="find">Search<input id="find" type="search" placeholder="Name or ID"></label><label for="only">Show<select id="only"></select></label></div>
+<div class="apps" id="apps"></div>
+<div class="two"><label for="brew">New homebrew goes to<select id="brew"></select></label><label for="ps4">PS4 games go to<select id="ps4"></select></label></div>
+</details>
+<details id="sec-text" open><summary><h2>Text</h2></summary><p>Pick a style for the tab names, then change anything below it. The preview above follows.</p>
+<div id="looks" role="group" aria-label="Style"></div>
+<div class="two" id="text"></div>
+</details>
+<details id="sec-file" open><summary><h2>Layout file</h2></summary><p>Save your layout, or open one someone shared. Turning the tabs off puts nexHEN's own home screen back.</p>
+<div class="w"><button id="save">Save layout to a file</button><button id="open">Open a layout file</button><button id="off">Turn tabs off</button><input id="file" type="file" accept=".json,application/json" hidden></div>
+</details>
+</main><div class="bar"><div><div id="move" hidden></div><div id="say" role="status"></div><button id="try" disabled>Try for 15 seconds</button><button class="go" id="apply" disabled>Apply to PS5</button></div></div>
+<script>{
+const $=i=>document.getElementById(i),OWN={game:'Games',media:'Media'},esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let c,apps=[],own={},cur='game',picked=new Set(),st={},dirty=false,busy=false;
+const nm=t=>t.name||OWN[t.id]||'Tab',tab=id=>c.tabs.find(t=>t.id===id);
+const brew=id=>!/^(PPSA[0-4]|CUSA|NPX|PCS|PLAS|PCJS|ELJ)/.test(id);
+const auto=a=>{const t=/^CUSA/.test(a.id)?c.ps4:brew(a.id)?c.brew:'';return t&&tab(t)?t:a.media?'media':'game'};
+const at=a=>own[a.id]&&tab(own[a.id])?own[a.id]:auto(a);
+const T=[['size','Size (the PS5 uses the nearest one it has)','range',18,60,1,36],['gap','Space between tabs','range',10,140,2,64],['spacing','Space between letters','range',-2,12,1,0],['dim','Brightness of other tabs','range',.2,1,.05,.6],['on','Color of the open tab','color'],['color','Color of the other tabs','color'],['bold','Open tab is bold','check',true],['boldAll','Other tabs are bold','check',false],['italic','Italic','check',false],['caps','All capitals','check',false]];
+const FONTS=[['audiowide','Audiowide','Racing tech'],['orbitron','Orbitron','Futuristic'],['fredoka','Fredoka','Bubbly'],['chewy','Chewy','Cartoon'],['bungee','Bungee','Big sign'],['righteous','Righteous','Retro'],['monoton','Monoton','Neon tubes'],['pressstart2p','Press Start 2P','8-bit'],['pacifico','Pacifico','Script'],['permanentmarker','Permanent Marker','Marker']];
+/* f font, z size, a and b the open tab's fade, o the other tabs, l outline width, lc outline color, g glow */
+const LOOKS=[['Miku','audiowide',40,'#ff5fae','#19e3e6','#8df3f0',0,'#ffffff',14],['Bubblegum','fredoka',46,'#ff86c8','#ff3d9a','#ffd1e8',5,'#ffffff',0],['Sticker','chewy',46,'#19cfd6','#ff5fae','#e8f7ff',6,'#ffffff',0],['Neon','monoton',42,'#5cf7ff','#ff6ad5','#7fbfe0',0,'#ffffff',16],['Arcade','pressstart2p',30,'#ffe14d','#ff5fae','#c9d6ff',4,'#1a1040',0],['Future','orbitron',40,'#ffffff','#19e3e6','#b9d4e6',0,'#ffffff',10],['Street','bungee',40,'#ff5fae','#ff9b3d','#ffffff',5,'#120b2a',0],['Script','pacifico',46,'#ffffff','#ffb3dc','#d9e6ff',0,'#ffffff',8]];
+const L=[['z','Size','range',24,72,1],['a','Open tab, left color','color'],['b','Open tab, right color','color'],['o','Color of the other tabs','color'],['l','Outline','range',0,10,1],['lc','Outline color','color'],['g','Glow','range',0,24,1]];
+const mk=x=>({f:x[1],z:x[2],a:x[3],b:x[4],o:x[5],l:x[6],lc:x[7],g:x[8]}),hex=v=>/^#[0-9a-f]{6}$/i.test(v);
+function look(y){if(!y||!FONTS.some(f=>f[0]===y.f))return;const o={f:y.f};for(const[k,,t,a,b]of L){const v=y[k];o[k]=t==='color'?(hex(v)?v:'#ffffff'):typeof v==='number'&&v>=a&&v<=b?Math.round(v):a}return o}
+/* draws a name at twice its size on the PS5; the room around it holds the outline and glow */
+function draw(name,l,lit,max=2){const C=document.createElement('canvas'),x=C.getContext('2d'),f=`${get('italic',false)?'italic ':''}${l.z}px "T ${l.f}",system-ui,sans-serif`,t=(get('caps',false)?name.toUpperCase():name)||' ';x.font=f;
+ const m=x.measureText(t),pad=Math.ceil(l.l+l.g*1.5+4),w=Math.ceil(m.width+pad*2+(get('italic',false)?l.z*.2:0)),h=Math.ceil(l.z*1.7+pad*2),k=Math.min(max,4000/w,500/h);C.width=Math.floor(w*k);C.height=Math.floor(h*k);
+ x.scale(k,k);x.font=f;x.lineJoin='round';const up=m.fontBoundingBoxAscent||l.z,dn=m.fontBoundingBoxDescent||l.z*.3,y=(h+up-dn)/2;let paint=l.o;
+ if(lit){paint=x.createLinearGradient(pad,0,w-pad,0);paint.addColorStop(0,l.a);paint.addColorStop(1,l.b)}
+ if(lit&&l.g){x.save();x.shadowBlur=l.g*k;x.fillStyle=paint;for(const[c,n]of[[l.a,1],[l.b,1]]){x.shadowColor=c;for(let i=0;i<n;i++)x.fillText(t,pad,y)}x.restore()}
+ if(l.l){x.strokeStyle=l.lc;x.lineWidth=l.l*2;x.strokeText(t,pad,y)}
+ x.fillStyle=paint;x.fillText(t,pad,y);return{C,w,h,pad}}
+/* sends one picture per tab and state, then names them in the layout */
+async function pictures(){delete c.style.pic;const l=c.style.look;if(!l)return;await document.fonts.load(`40px "T ${l.f}"`);const pic={v:Date.now()%1e12};
+ await Promise.all(c.tabs.flatMap(t=>[0,1].map(async n=>{const d=draw(nm(t),l,n),b=await new Promise(r=>d.C.toBlob(r,'image/png'));if(!b)throw Error('This browser could not draw the names.');await call(`/api/pic/${pic.v}-${t.id}-${n}`,b);pic[t.id]=[d.w,d.h,d.pad]})));c.style.pic=pic}
+const get=(k,d)=>c.style[k]===undefined?d:c.style[k];
+function clean(x){if(!x||typeof x!=='object'||!Array.isArray(x.tabs))throw Error('This is not a Home Tabs layout.');
+ const seen={},tabs=x.tabs.filter(t=>t&&/^(game|media|t\d{1,3})$/.test(t.id)&&!seen[t.id]&&(seen[t.id]=1)).slice(0,10).map(t=>({id:t.id,name:String(t.name||'').slice(0,24)}));
+ for(const id of['game','media'])if(!seen[id])tabs.push({id,name:''});
+ const s={},y=x.style||{};for(const[k,,t,a,b]of T){const v=y[k];if(t==='range'&&typeof v==='number'&&v>=a&&v<=b)s[k]=v;if(t==='check'&&typeof v==='boolean')s[k]=v;if(t==='color'&&/^#[0-9a-f]{6}$/i.test(v))s[k]=v;}const lk=look(y.look);if(lk)s.look=lk;
+ const ok=t=>tabs.some(z=>z.id===t)?t:'',m=Math.round(x.max);own={};
+ for(const k in x.apps||{})if(ok(k))for(const id of String(x.apps[k]).split(' '))if(/^[A-Z]{4}\d{5}$/.test(id))own[id]=k;
+ const ic={};for(const k in x.icons||{})if(/^[A-Z]{4}\d{5}$/.test(k)&&x.icons[k]>0)ic[k]=Math.round(x.icons[k]);
+ return{tabs,...(Object.keys(ic).length?{icons:ic}:{}),brew:ok(x.brew),ps4:ok(x.ps4),max:m>=14&&m<=60?m:36,style:s}}
+function pack(){const o={};for(const id in own)if(tab(own[id]))(o[own[id]]=o[own[id]]||[]).push(id);const a={};for(const k in o)a[k]=o[k].sort().join(' ');return{...c,apps:a}}
+const text=()=>JSON.stringify(pack()).replace(/[^\x20-\x7e]/g,x=>'\\u'+x.charCodeAt(0).toString(16).padStart(4,'0')).replace(/\*\//g,'*\\/');
+const icon=a=>`<img loading="lazy" alt="" src="/icon/${a.id}">`;
+function preview(){const k=Math.min(1,Math.max(.62,innerWidth/1100));
+ $('tabs').innerHTML=c.tabs.map(t=>{const on=t.id===cur,col=on?get('on',''):get('color','');return`<button data-t="${t.id}" aria-label="Preview ${esc(nm(t))}" style="font-size:${get('size',36)*k}px;margin-right:${get('gap',64)*k}px;letter-spacing:${get('spacing',0)*k}px;font-weight:${(on?get('bold',true):get('boldAll',false))?700:400};${get('italic',false)?'font-style:italic;':''}${col?`color:${col};`:''}opacity:${on?1:get('dim',.6)}">${esc(get('caps',false)?nm(t).toUpperCase():nm(t))}</button>`}).join('');
+ const lk=c.style.look;if(lk)[...$('tabs').children].forEach((b,i)=>{const t=c.tabs[i],d=draw(nm(t),lk,t.id===cur);d.C.style.cssText=`display:block;width:${d.w*k}px;height:${d.h*k}px;margin:${(48-d.h)/2*k}px ${-d.pad*k}px`;b.replaceChildren(d.C)});
+ const l=apps.filter(a=>at(a)===cur);$('row').innerHTML=l.length?l.slice(0,24).map(icon).join(''):'<span>No apps in this tab yet.</span>'}
+function options(){const o=c.tabs.map(t=>`<option value="${t.id}">${esc(nm(t))}</option>`).join('');const v=$('only').value;$('only').innerHTML='<option value="">All apps</option>'+o;$('only').value=tab(v)?v:'';
+ for(const k of['brew','ps4']){$(k).innerHTML='<option value="">Where the PS5 puts it</option>'+o;$(k).value=c[k]}}
+function list(){$('list').innerHTML=c.tabs.map((t,i)=>`<li><input type="text" id="n-${t.id}" data-n="${t.id}" maxlength="24" aria-label="Name of tab ${i+1}" placeholder="${OWN[t.id]||'Name'}" value="${esc(t.name)}"><button data-up="${i}" aria-label="Move ${esc(nm(t))} left" ${i?'':'disabled'}>↑</button><button data-dn="${i}" aria-label="Move ${esc(nm(t))} right" ${i<c.tabs.length-1?'':'disabled'}>↓</button><button data-rm="${i}" aria-label="Remove ${esc(nm(t))}" ${OWN[t.id]?'disabled':''}>✕</button></li>`).join('');$('add').disabled=c.tabs.length>=10}
+function grid(){const q=$('find').value.toLowerCase(),o=$('only').value;$('apps').innerHTML=apps.filter(a=>(!o||at(a)===o)&&(a.name+a.id).toLowerCase().includes(q)).map(a=>`<button data-a="${a.id}" aria-pressed="${picked.has(a.id)}">${icon(a)}<b>${esc(a.name)}</b><small>${esc(nm(tab(at(a))))}</small></button>`).join('')||'<p>No apps match.</p>'}
+function mover(){$('move').hidden=!picked.size;$('move').innerHTML=c.tabs.map(t=>`<button data-m="${t.id}">Move ${picked.size} to ${esc(nm(t))}</button>`).join('')+'<button data-m="">Clear</button>'}
+function looks(){const l=c.style.look;$('looks').innerHTML='<button data-k="-1" aria-pressed="'+!l+'"><b class="pt">PS5 text</b><small>Plain</small></button>'+LOOKS.map((x,i)=>`<button data-k="${i}" aria-pressed="${!!l&&JSON.stringify(l)===JSON.stringify(mk(x))}"><small>${x[0]}</small></button>`).join('');
+ [...$('looks').children].slice(1).forEach((b,i)=>{const o={...mk(LOOKS[i]),z:34},d=draw(nm(tab(cur)),o,1);d.C.style.cssText='display:block;max-width:100%;max-height:64px;margin:auto';b.prepend(d.C)})}
+function row([k,l,t,a,b,s,d],v,D){return t==='range'?`<label for="${D}-${k}"><span class="r"><span>${l}</span><output id="o${D}-${k}">${v}</output></span><input type="range" id="${D}-${k}" data-${D}="${k}" min="${a}" max="${b}" step="${s}" value="${v}"></label>`:t==='color'?`<label class="k" for="${D}-${k}"><input type="color" id="${D}-${k}" data-${D}="${k}" value="${v}">${l}</label>`:`<label class="k" for="${D}-${k}"><input type="checkbox" id="${D}-${k}" data-${D}="${k}" ${v?'checked':''}>${l}</label>`}
+function texts(){const l=c.style.look,hide=l?['size','spacing','on','color','bold','boldAll']:[];$('text').innerHTML=(l?`<label for="face">Font<select id="face">${FONTS.map(f=>`<option value="${f[0]}" ${l.f===f[0]?'selected':''}>${f[1]} (${f[2].toLowerCase()})</option>`).join('')}</select></label>`+L.map(x=>row(x,l[x[0]],'l')).join(''):'')
+ +T.filter(x=>!hide.includes(x[0])).map(x=>row(x,get(x[0],x[2]==='range'?x[6]:x[2]==='color'?'#ffffff':x[3]),'s')).join('')+`<label for="max"><span class="r"><span>Most apps in a row</span><output id="o-max">${c.max}</output></span><input type="range" id="max" min="14" max="60" value="${c.max}"></label>`+'<button id="plain">Reset text</button>';looks()}
+function all(){list();options();texts();preview();grid();mover()}
+function say(t,bad){$('say').textContent=t;$('say').className=bad?'bad':''}
+function touch(){dirty=true;$('apply').disabled=busy||!st.works;$('try').disabled=busy||!st.on||!st.live;say('Not applied yet.')}
+async function call(u,body){const r=await fetch(u,body===undefined?{}:{method:'POST',headers:{'X-Home-Tabs':'1','Content-Type':'application/json'},body});const j=await r.json();if(!r.ok)throw Error(j.error||'The console said no.');return j}
+function show(j){st=j;$('top').textContent=!j.works?j.note+'.':j.on?(j.refused?'Tabs are on, but the PS5 could not show this style, so the names use its normal text.':'Tabs are on.'):j.note+'. Apply turns them on.';$('off').disabled=!j.on;$('apply').disabled=busy||!j.works||(!dirty&&j.on&&!j.stale);$('try').disabled=busy||!j.on||!j.live}
+async function wait(){busy=true;const quick=!st.restarting;for(let i=0;i<600;i++){try{show(await call('/api/state'));if(!st.restarting)break;say(st.open?`Saved. Close ${apps.find(a=>a.id===st.open)?.name||st.open} on the PS5 and the home screen restarts.`:st.wait>1?`Saved. The home screen restarts in ${st.wait} seconds.`:'Restarting the home screen…')}catch(e){}await new Promise(r=>setTimeout(r,1000))}busy=false;show(st);if(!dirty&&st.restarting)say('Saved. It shows the next time the home screen starts.');else if(!dirty)say(st.on?(quick?'Done. Look at your PS5 now.':'Done. Look at your PS5 in about 20 seconds.'):'Done. Your PS5 is back to its own tabs.')}
+document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.t){cur=d.t;preview();looks()}
+ else if(d.up||d.dn){const i=+(d.up||d.dn),j=d.up?i-1:i+1;[c.tabs[i],c.tabs[j]]=[c.tabs[j],c.tabs[i]];all();touch()}
+ else if(d.rm){const t=c.tabs[+d.rm];if(!confirm(`Remove ${nm(t)}? Its apps go back to the other tabs.`))return;c.tabs.splice(+d.rm,1);for(const k in own)if(own[k]===t.id)delete own[k];if(cur===t.id)cur='game';for(const k of['brew','ps4'])if(c[k]===t.id)c[k]='';all();touch()}
+ else if(d.a){picked.has(d.a)?picked.delete(d.a):picked.add(d.a);b.setAttribute('aria-pressed',picked.has(d.a));mover()}
+ else if(d.m!==undefined){if(d.m){for(const id of picked){delete own[id];if(at(apps.find(a=>a.id===id))!==d.m)own[id]=d.m}cur=d.m;touch()}picked.clear();preview();grid();mover()}
+ else if(b.id==='add'){let n=1;while(tab('t'+n))n++;c.tabs.push({id:'t'+n,name:'New tab'});cur='t'+n;all();touch();$('n-t'+n).select()}
+ else if(d.k){const x=LOOKS[+d.k];if(x)c.style.look=mk(x);else delete c.style.look;texts();preview();touch()}
+ else if(b.id==='plain'){c.style={};texts();preview();touch()}
+ else if(b.id==='try'){busy=true;$('apply').disabled=b.disabled=true;say('Sending…');try{await pictures();let j=await call('/api/try',text());for(;;){st=j;if(j.tryfailed||!j.trying)break;say(`Look at your PS5 now. It goes back in ${j.trying} seconds.`);await new Promise(r=>setTimeout(r,1000));try{j=await call('/api/state')}catch(e){}}
+   busy=false;show(j);if(j.tryfailed)say('The PS5 could not show that, so it went back to your saved tabs.',1);else if(c.style.look&&!j.pics)say('The PS5 did not ask for the pictures. Leave it on the home screen and try again.',1);else say('Your saved tabs are back. Like the new look? Press Apply.')}catch(x){busy=false;show(st);say(x.message,1)}}
+ else if(b.id==='apply'){busy=true;b.disabled=true;say('Sending…');try{await pictures();const j=await call('/api/save',text());dirty=false;show(j);await wait()}catch(x){busy=false;dirty=true;b.disabled=false;say(x.message,1)}}
+ else if(b.id==='off'){if(!confirm('Turn the tabs off? Your layout stays saved.'))return;try{show(await call('/api/off',''));dirty=false;await wait()}catch(x){say(x.message,1)}}
+ else if(b.id==='save'){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text()],{type:'application/json'}));a.download='home-tabs-layout.json';a.click()}
+ else if(b.id==='open')$('file').click()});
+document.addEventListener('input',e=>{const t=e.target,d=t.dataset;if(d.n){tab(d.n).name=t.value;preview();options();grid();mover();touch()}
+ else if(d.s){const k=d.s;c.style[k]=t.type==='checkbox'?t.checked:t.type==='range'?+t.value:t.value;if(c.style[k]==='')delete c.style[k];const o=$('os-'+k);if(o)o.textContent=t.value;preview();touch()}
+ else if(d.l){const k=d.l;c.style.look[k]=t.type==='range'?+t.value:t.value;const o=$('ol-'+k);if(o)o.textContent=t.value;preview();touch()}
+ else if(t.id==='face'){c.style.look.f=t.value;preview();touch()}
+ else if(t.id==='max'){c.max=+t.value;$('o-max').textContent=t.value;touch()}
+ else if(t.id==='find'||t.id==='only')grid();else if(t.id==='brew'||t.id==='ps4'){c[t.id]=t.value;preview();grid();touch()}});
+$('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{c=clean(JSON.parse(await f.text()));cur='game';picked.clear();all();touch();say('Layout opened. Check it, then apply.')}catch(x){say(x instanceof SyntaxError?'That file is not a layout.':x.message,1)}};
+document.addEventListener('error',e=>{const t=e.target;if(t.tagName!=='IMG'||t.dataset.x)return;t.dataset.x=1;const a=apps.find(x=>t.src.endsWith(x.id)),n=(a?a.name:'?').replace(/[^\w ]/g,'').trim().split(/ +/).slice(0,2).map(x=>x[0]||'').join('').toUpperCase();t.src='data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#2a4a86"/><text x="50" y="64" text-anchor="middle" font-family="sans-serif" font-weight="700" font-size="40" fill="#cfe0ff">${n}</text></svg>`)},true);
+const D=[...document.querySelectorAll('details')];try{const o=JSON.parse(localStorage.getItem('sections')||'{}');D.forEach(d=>{if(o[d.id]===false)d.open=false})}catch(e){}
+D.forEach(d=>d.addEventListener('toggle',()=>{try{localStorage.setItem('sections',JSON.stringify(Object.fromEntries(D.map(d=>[d.id,d.open]))))}catch(e){}}));
+addEventListener('resize',()=>c&&preview());addEventListener('beforeunload',e=>{if(dirty)e.preventDefault()});
+(async()=>{try{const[j,a]=await Promise.all([call('/api/state'),call('/api/apps')]);apps=a;c=clean(j.config);all();show(j);Promise.all(FONTS.map(f=>document.fonts.load(`40px "T ${f[0]}"`).catch(()=>0))).then(()=>{looks();preview()});if(j.restarting)wait()}catch(e){$('top').textContent='The console did not answer. '+e.message}})();
+}</script></body></html>
