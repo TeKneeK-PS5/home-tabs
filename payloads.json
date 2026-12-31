@@ -4,14 +4,27 @@
     {
       "id": "home-tabs",
       "name": "Home Tabs",
-      "filename": "home-tabs_v1.0.1.elf",
-      "url": "https://github.com/TeKneeK-PS5/home-tabs/releases/download/v1.0.1/home-tabs.elf",
+      "filename": "home-tabs_v1.0.3.elf",
+      "url": "https://github.com/TeKneeK-PS5/home-tabs/releases/download/v1.0.3/home-tabs.elf",
       "source": "https://github.com/TeKneeK-PS5/home-tabs/releases",
       "description": "Name, add and style the tabs on your home screen from your phone (port 8097). Needs nexHEN.",
-      "version": "v1.0.1",
+      "version": "v1.0.3",
       "last_update": "2026-12-30",
       "category": "Tools",
-      "checksum": "f78f50ebabacad65a751bf7604acaa05a4088512116e59f5562e0c9643bf8763",
+      "checksum": "268f2cc4762568755b339e05e7cba0089da53dd71bf2adb52a272c3b62aebcc3",
+      "author": "TeKneeK"
+    },
+    {
+      "id": "theme-ready",
+      "name": "Theme Ready",
+      "filename": "theme-ready_v1.0.0.elf",
+      "url": "https://github.com/TeKneeK-PS5/theme-ready/releases/download/v1.0.0/theme-ready.elf",
+      "source": "https://github.com/TeKneeK-PS5/theme-ready/releases",
+      "description": "Shows your PS5 Themes theme in full after every jailbreak. Autoload it after PS5 Themes and before nexHEN.",
+      "version": "v1.0.0",
+      "last_update": "2026-12-30",
+      "category": "Tools",
+      "checksum": "74ff164f093ba760159f8d8f9777c69a6a37646b217dd30a430a76f8b6e74d00",
       "author": "TeKneeK"
     }
   ]
