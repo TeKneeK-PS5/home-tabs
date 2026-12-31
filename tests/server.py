@@ -76,6 +76,8 @@ def update(): # other nexHEN versions: a harmless change is taken over, an unkno
     n=stock.replace(b'remember(list, space);',b'remembar(list, space);'); c.nexhen(n); time.sleep(.8); a=c.st(); assert open(c.live,'rb').read()==n and not a['works'],a; assert c.q('/api/save',lay('two'))[0]==200 and open(c.live,'rb').read()==n; c.end()
 def live():   # a home screen that asks for the layout gets changes without a restart; a missing system folder comes back
     c=Con(9108,cfg=lay('three')); c.go(); c.inject(True); assert c.q('/live')[1]['tabs'][0]['name']=='Play'; s,a=c.q('/api/save',lay('five')); assert a['live'] and not a['restarting'] and c.ours(),a; assert len(c.q('/live')[1]['tabs'])==5; time.sleep(4); assert c.pid()==100
+    y=json.loads(lay('three')); y['style']={'gap':9,'look':{'f':'bungee','z':40}}; y['first']='PPSA01547'; t=json.dumps(y,separators=(',',':')); assert c.q('/api/save',t)[0]==200  # the home screen does not get the page's own settings, the saved layout keeps them
+    z=c.q('/live')[1]; assert z['style']=={'gap':9,'look':{}} and z['first']=='PPSA01547',z; assert open(c.r+'/data/home-tabs/config.json').read()==t and b'bungee' not in open(c.live,'rb').read()[-200000:]
     os.rmdir(c.r+'/user/bgft'); time.sleep(1.5); assert os.path.isdir(c.r+'/user/bgft'); c.q('/api/off',''); assert c.q('/live')[0]==404; c.end()
 def none():   # nexHEN never loaded
     c=Con(9107,live=False).go(); a=c.st(); assert not a['works'] and 'nexHEN' in a['note'],a; assert c.q('/api/save',lay('two'))[0]==409; c.nexhen(); assert until(lambda: c.st()['works']); c.end()

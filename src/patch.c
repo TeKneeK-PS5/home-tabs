@@ -163,6 +163,30 @@ static void add_hub(char *made, size_t size)
         append_part(made, size, "NX.titleNames = function () {", start, sizeof start - 1);
 }
 
+/* a tile that is only a web address has nothing to start: in the libraries it opens a page with a Start button that ends
+ * in an error. Such a tile gets its address as the page to open, in the list the library reads and where nexHEN decides
+ * what a press opens. Without these marks, or without the space, the libraries stay as they are */
+static void add_links(char *made, size_t size)
+{
+    static const char mark[] = "function launchable(data) {", list[] = "report(\"items|raw\", what + \" passed through\", raw, describeItems);";
+    static const char ours[] = "function webTile(d) {\n"
+        "if (!d || !/^https?:/.test(d.deeplinkUri)) return d;\nvar out = d;\n"
+        "[\"hubAppUri\", \"tileDeeplinkUri\"].forEach(function (k) {\n"
+        "if (typeof d[k] !== \"string\" || d[k] === d.deeplinkUri) return;\n"
+        "if (out === d) out = NX.copy(d);\nout[k] = d.deeplinkUri;\n});\n"
+        "if (out !== d) once(\"web\", \"web tiles open their page\");\nreturn out;\n}\n"
+        "function launchable(data) {\ndata = webTile(data);\n";
+    static const char read[] = "if (raw && typeof raw.then === \"function\") raw = raw.then(function (r) {\n"
+        "return r && Array.isArray(r.items) ? Object.assign({}, r, {items: r.items.map(webTile)}) : r;\n});\n"
+        "report(\"items|raw\", what + \" passed through\", raw, describeItems);";
+    size_t at, n; text_t t = {0}, out = {0};
+    if (!part(made, size, mark, &at, &n) || count(made + at, n, list) != 1) return;
+    if (add(&t, made + at, n) && swap(&t, mark, ours, sizeof ours - 1) && swap(&t, list, read, sizeof read - 1) && squeeze(&out, &t) && out.n + 2 <= n) {
+        memset(made + at, ' ', n); memcpy(made + at, out.p, out.n); made[at + n - 1] = '\n';
+    }
+    free(t.p); free(out.p);
+}
+
 static char *make(const char *elf, size_t size, const char *config, long *room, char *why, size_t whylen)
 {
     size_t at, n;
@@ -189,13 +213,14 @@ static char *make(const char *elf, size_t size, const char *config, long *room, 
     memcpy(made + at, out.p, out.n);
     made[at + n - 1] = '\n';
     add_hub(made, size);
+    add_links(made, size);
 done:
     free(t.p); free(rows.p); free(out.p);
     return made;
 }
 
 /* empties one list in the layout: "apps":{...} becomes "apps":{} */
-static bool drop_list(char *s, const char *key)
+bool drop_list(char *s, const char *key)
 {
     char *a = strstr(s, key); bool in = false;
     if (!a) return false;
@@ -208,8 +233,11 @@ static bool drop_list(char *s, const char *key)
 char *patch_make(const char *elf, size_t size, const char *config, long *room, char *why, size_t whylen)
 {
     static const char *const KEYS[] = {"\"apps\":{", "\"icons\":{", "\"walls\":{"};
-    char *made = make(elf, size, config, room, why, whylen), *s = made || *room >= 0 ? NULL : strdup(config);
-    for (int i = 0; s && !made && *room < 0 && i < 3; i++)
+    char *s = strdup(config);
+    if (!s) { *room = 0; snprintf(why, whylen, "out of memory"); return NULL; }
+    drop_list(s, PAGE_ONLY);
+    char *made = make(elf, size, s, room, why, whylen);
+    for (int i = 0; !made && *room < 0 && i < 3; i++)
         if (drop_list(s, KEYS[i])) { made = make(elf, size, s, room, why, whylen); if (made) why[0] = 0; }
     free(s);
     return made;

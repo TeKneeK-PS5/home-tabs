@@ -49,6 +49,8 @@ Only use pictures, fonts and songs you have the right to use, and check their li
 
 A hidden app is only left out of the home screen's tabs. It stays installed and in the Game Library, and **Show again** brings it back.
 
+**Show first** puts the apps you pick at the front of their tab, in the order you picked them. Without it, the PS5's own order counts, with the apps you used last at the front, and games and apps from its Media row take turns.
+
 nexHEN's folders work in every tab. A folder shows in each tab that has one of its apps, and opens with everything in it.
 
 The PS5 has two library tiles: Game Library for games, and App Library for streaming apps. Tick the tabs that show each one under Apps, **New apps and libraries**. Until you choose, App Library is in Media and Game Library is in every other tab. A tab with nothing else in it keeps its library. In a long row the libraries are the last of the first nine tiles.

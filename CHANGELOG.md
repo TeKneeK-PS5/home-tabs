@@ -1,5 +1,14 @@
 # Changes
 
+## 1.0.3
+
+- Tiles that open a web page now open it from the Game Library and the App Library too. Start ended in an error there
+- In your own tabs, apps from the Media row take turns with games. They were at the far end, where they were easy to miss
+
+## 1.0.2
+
+- Show first: pick the apps that go to the front of their tab, in the order you choose
+
 ## 1.0.1
 
 - Choose which tabs show the Game Library and the App Library. Both can be in the same tab

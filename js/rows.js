@@ -42,20 +42,26 @@ return to;
 }
 function pick(list, space) {
 var want = wanted(space), out = list.filter(function (t) { return inTab(t, want, space); });
-trace("pick|" + want, want + " tab: " + list.length + " in, " + out.length + " out");
+trace("pick|" + want, want + " tab " + list.length + ">" + out.length);
 /* a row is never empty: without apps it keeps its library */
 if (!out.length) out = list.filter(function (t) { return t && t.titleId === LIBRARY_TITLES[space]; });
 if (!out.length) out = list.slice();
 /* libraries go last, but the PS5 was seen to leave its library out of a long row, so none is past the ninth place */
-var libs = out.filter(isLib), rest = out.filter(function (t) { return !isLib(t); }), at = 9 - libs.length;
+var libs = out.filter(isLib), rest = out.filter(function (t) { return !isLib(t); }), at = 9 - libs.length, lead = [];
+/* the owner's first apps, in their order */
+String(TC.first || "").split(" ").forEach(function (id) { rest.forEach(function (t) { if (t && t.titleId === id) lead.push(t); }); });
+rest = lead.concat(rest.filter(function (t) { return lead.indexOf(t) === -1; }));
 out = rest.slice(0, at).concat(libs, rest.slice(at));
 return out.map(function (t) { return icon(t, want); });
 }
 function gather(list, more, space) {
 if (!Array.isArray(more)) return list;
-var want = wanted(space), have = {};
+var want = wanted(space), have = {}, out = [];
 list.forEach(function (t) { if (t) have[t.titleId] = true; });
-return list.concat(more.filter(function (t) { return t && have[t.titleId] !== true && inTab(t, want, ""); }));
+more = more.filter(function (t) { return t && have[t.titleId] !== true && inTab(t, want, ""); });
+/* one of each in turn: both lists have the last used apps first, and at the end of a long row nobody finds them */
+list.forEach(function (t) { out.push(t); if (more.length && inTab(t, want, space)) out.push(more.shift()); });
+return out.concat(more);
 }
 var HT = g.__homeTabs = {c: TC, on: "", ui: function () { return nativeModule(); }, sizes: function () {
 var f = (requireQuiet(5) || {}).FontSizePS || (nativeModule() || {}).FontSizePS || {};

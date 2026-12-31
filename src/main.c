@@ -30,7 +30,7 @@
 #include "at9js.h"
 #include "patch.h"
 
-#define VERSION "1.0.1"
+#define VERSION "1.0.3"
 #define PICS_MAX 900 /* a name: 0 other tab, 1 open tab, 2 to 99 its moving parts. Tab "fx": 0 the movement itself as JSON, 1 and up shared pictures */
 #define PORT 8097
 #ifdef HOST
@@ -440,6 +440,7 @@ static void api_live(int fd, bool bad)
     if (g_try) g_try_sent = true;
     char *c = !is_on() ? NULL : g_try ? strdup(g_try) : config(); bool open = g_in_front;
     pthread_mutex_unlock(&g_lock);
+    if (c) drop_list(c, PAGE_ONLY);
     if (c) reply(fd, 200, "application/json", open ? "Cache-Control: no-store\r\nX-Open: 1\r\n" : NULL, c, strlen(c)); else reply_error(fd, 404, "off");
     free(c);
 }
