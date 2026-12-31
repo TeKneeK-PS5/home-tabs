@@ -4,14 +4,14 @@
     {
       "id": "home-tabs",
       "name": "Home Tabs",
-      "filename": "home-tabs_v1.0.3.elf",
-      "url": "https://github.com/TeKneeK-PS5/home-tabs/releases/download/v1.0.3/home-tabs.elf",
+      "filename": "home-tabs_v1.0.5.elf",
+      "url": "https://github.com/TeKneeK-PS5/home-tabs/releases/download/v1.0.5/home-tabs.elf",
       "source": "https://github.com/TeKneeK-PS5/home-tabs/releases",
       "description": "Name, add and style the tabs on your home screen from your phone (port 8097). Needs nexHEN.",
-      "version": "v1.0.3",
-      "last_update": "2026-12-30",
+      "version": "v1.0.5",
+      "last_update": "2026-12-31",
       "category": "Tools",
-      "checksum": "268f2cc4762568755b339e05e7cba0089da53dd71bf2adb52a272c3b62aebcc3",
+      "checksum": "68882280fbbc4513ef6658a2249dd29bb80e2129505c3357a998f6a8a456de8b",
       "author": "TeKneeK"
     },
     {
