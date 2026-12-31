@@ -1,5 +1,15 @@
 # Changes
 
+## 1.0.5
+
+- After you apply a theme in PS5 Themes, the home screen restarts by itself, so all icons, symbols and the menu music are the new ones. It waits until the theme is complete and no game or app is open
+
+## 1.0.4
+
+- The page stayed at "Reading your console…" in the PS5's own browser, which could not find names the page's script had defined. It works there now
+- If the page cannot start, it says why, there and in `/data/home-tabs/log.txt`, and it loads again by itself if part of it is missing
+- The pencil shows on the PS5, whose font has no pencil
+
 ## 1.0.3
 
 - Tiles that open a web page now open it from the Game Library and the App Library too. Start ended in an error there

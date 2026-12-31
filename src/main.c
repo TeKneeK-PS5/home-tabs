@@ -30,7 +30,7 @@
 #include "at9js.h"
 #include "patch.h"
 
-#define VERSION "1.0.3"
+#define VERSION "1.0.5"
 #define PICS_MAX 900 /* a name: 0 other tab, 1 open tab, 2 to 99 its moving parts. Tab "fx": 0 the movement itself as JSON, 1 and up shared pictures */
 #define PORT 8097
 #ifdef HOST
@@ -273,6 +273,42 @@ static bool in_front(void)
     return g_home ? id != g_home : !game || id == game;
 }
 
+#ifdef HOST
+static void tell(const char *s) { say("notice: %s", s); }
+#else
+typedef struct { char unused[45]; char message[3075]; } notice_t;
+int sceKernelSendNotificationRequest(int, notice_t *, size_t, int);
+static void tell(const char *s) { static notice_t n; memset(&n, 0, sizeof n); snprintf(n.message, sizeof n.message, "%s", s); sceKernelSendNotificationRequest(0, &n, sizeof n, 0); }
+#endif
+
+#define THEME_ACTIVE "/data/ps5-theme/active" /* PS5 Themes names the theme here when it starts to apply one */
+#define THEME_LIVE "/data/ps5-theme/live"     /* and writes this when all of it is in place */
+static void first_line(const char *p, char *b, size_t n)
+{
+    FILE *f = fopen(p, "r"); b[0] = 0;
+    if (f) { if (!fgets(b, (int)n, f)) b[0] = 0; fclose(f); }
+    b[strcspn(b, "\r\n")] = 0;
+}
+/* true once for each theme the owner applies, when it is complete. The theme that was on when we started does not count,
+ * and neither does the same one written again for a new home screen: that would restart it over and over */
+static bool theme_applied(bool fresh_shell)
+{
+    static bool begun, due; static struct stat was; static char had[96];
+    struct stat a, l; char id[96], live[128], want[128];
+    if (stat(P(THEME_ACTIVE), &a)) memset(&a, 0, sizeof a);
+    first_line(P(THEME_ACTIVE), id, sizeof id);
+    bool moved = a.st_mtim.tv_sec != was.st_mtim.tv_sec || a.st_mtim.tv_nsec != was.st_mtim.tv_nsec || a.st_ino != was.st_ino || strcmp(id, had) != 0;
+    if (moved) {
+        due = begun && id[0] && (due || !fresh_shell || strcmp(id, had) != 0);
+        was = a; snprintf(had, sizeof had, "%s", id);
+    }
+    begun = true;
+    if (!due || stat(P(THEME_LIVE), &l) || l.st_mtime < a.st_mtime || time(NULL) - l.st_mtime < 2) return false;
+    first_line(P(THEME_LIVE), live, sizeof live); snprintf(want, sizeof want, "theme\t%s", id);
+    if (strcmp(live, want)) return false;
+    due = false; return true;
+}
+
 static void *watch(void *unused)
 {
     (void)unused;
@@ -314,6 +350,10 @@ static void *watch(void *unused)
                 g_check_at = 0;
                 if (is_on() && loaded_without_us(pid)) { g_stale = g_want_restart = true; say("nexHEN was faster, so the home screen restarts once"); }
             }
+            if (theme_applied(t - g_shell_seen < SETTLE) && !g_want_restart) {
+                g_want_restart = true; say("a new theme is in place, so the home screen restarts once");
+                tell(app_open() ? "New theme applied. Close the open app and the home screen restarts to show all of it." : "New theme applied. The home screen restarts to show all of it.");
+            }
             if (g_want_restart || live_now()) { g_app_open = app_open(); g_in_front = in_front(); }
             if (g_want_restart && pid > 0 && t - g_shell_seen >= SETTLE && !gap_left() && !g_app_open) {
                 g_want_restart = false;
@@ -341,12 +381,24 @@ static void puts_json(buf_t *b, const char *s)
     for (; s && *s; s++) { unsigned char c = (unsigned char)*s; if (c == '"' || c == '\\') { put(b, "\\", 1); put(b, s, 1); } else if (c < 32) putf(b, "\\u%04x", c); else put(b, s, 1); }
     put(b, "\"", 1);
 }
-static bool send_all(int fd, const char *b, size_t n) { while (n) { ssize_t r = send(fd, b, n, MSG_NOSIGNAL); if (r < 0 && errno == EINTR) continue; if (r <= 0) return false; b += r; n -= (size_t)r; } return true; }
-static void reply(int fd, int code, const char *type, const char *extra, const char *b, size_t n)
+/* a busy console can be out of network memory for a moment: that is a wait, not the end of the page */
+static bool send_all(int fd, const char *b, size_t n)
+{
+    int waits = 0;
+    while (n) {
+        ssize_t r = send(fd, b, n, MSG_NOSIGNAL);
+        if (r < 0 && errno == EINTR) continue;
+        if (r < 0 && (errno == ENOBUFS || errno == ENOMEM) && waits++ < 250) { usleep(20000); continue; }
+        if (r <= 0) return false;
+        b += r; n -= (size_t)r; waits = 0;
+    }
+    return true;
+}
+static bool reply(int fd, int code, const char *type, const char *extra, const char *b, size_t n)
 {
     char h[500]; int l = snprintf(h, sizeof h, "HTTP/1.1 %d %s\r\nContent-Type: %s\r\nContent-Length: %zu\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\n%s\r\n",
         code, code == 200 ? "OK" : "Error", type, n, extra ? extra : "Cache-Control: no-store\r\n");
-    if (send_all(fd, h, (size_t)l)) send_all(fd, b, n);
+    return send_all(fd, h, (size_t)l) && send_all(fd, b, n);
 }
 static void reply_error(int fd, int code, const char *m) { buf_t b = {0}; put(&b, "{\"error\":", 9); puts_json(&b, m); put(&b, "}", 1); if (b.p) reply(fd, code, "application/json", NULL, b.p, b.n); free(b.p); }
 
@@ -712,6 +764,16 @@ static bool host_ok(const char *req)
     for (; *h && *h != '\r' && *h != ':'; h++) if (!isdigit((unsigned char)*h) && *h != '.') return false;
     return true;
 }
+/* the page tells why it could not start. Kept short and plain, and only a few per run, so it cannot fill the log */
+static void api_why(int fd, const char *b, size_t n)
+{
+    static int told; char m[361]; size_t i = 0;
+    for (; i < n && i < sizeof m - 1; i++) m[i] = b[i] >= 32 && b[i] < 127 ? b[i] : ' ';
+    m[i] = 0;
+    pthread_mutex_lock(&g_lock); bool ok = told < 20; if (ok) told++; pthread_mutex_unlock(&g_lock);
+    if (ok) say("the page could not start: %s", m);
+    reply(fd, 200, "application/json", NULL, "{}", 2);
+}
 static void *serve(void *arg)
 {
     int fd = (int)(intptr_t)arg; struct timeval tv = {10, 0};
@@ -731,7 +793,7 @@ static void *serve(void *arg)
         char *qm = strchr(u, '?'); if (qm) *qm = 0;
         if (!host) reply_error(fd, 403, "Open this page by the console's IP address");
         else if (!strcmp(m, "GET")) {
-            if (!strcmp(u, "/")) reply(fd, 200, "text/html; charset=utf-8", NULL, (const char *)page_html, page_html_len);
+            if (!strcmp(u, "/")) { if (!reply(fd, 200, "text/html; charset=utf-8", NULL, (const char *)page_html, page_html_len)) say("the page did not go out whole: %s", strerror(errno)); }
             else if (!strcmp(u, "/api/state")) api_state(fd);
             else if (!strcmp(u, "/live") || !strcmp(u, "/live/bad")) api_live(fd, u[5] != 0);
             else if (!strcmp(u, "/hub")) api_hub(fd);
@@ -748,6 +810,7 @@ static void *serve(void *arg)
             else reply_error(fd, 404, "not here");
         } else if (!strcmp(m, "POST") && marked) {
             if (!strcmp(u, "/api/save")) api_save(fd, body, want);
+            else if (!strcmp(u, "/api/why")) api_why(fd, body, want);
             else if (!strcmp(u, "/api/try")) api_try(fd, body, want);
             else if (!strcmp(u, "/api/off")) api_off(fd);
             else if (!strncmp(u, "/api/pic/", 9)) api_pic_put(fd, u + 9, body, want);
@@ -781,10 +844,6 @@ static void replace_old(int port)
     }
     if (fd >= 0) close(fd);
 }
-#ifndef HOST
-typedef struct { char head[45]; char message[3075]; } notice_t;
-int sceKernelSendNotificationRequest(int, notice_t *, size_t, int);
-#endif
 int main(void)
 {
     const char *e = getenv("HT_ROOT"), *ep = getenv("HT_PORT"); int port = ep ? atoi(ep) : PORT, one = 1;

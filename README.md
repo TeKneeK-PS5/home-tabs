@@ -40,6 +40,7 @@ If your console crashes while the jailbreak loads, a wait may help. On our conso
 - **Tab icons and wallpapers:** under Tabs, press the pencil beside a tab. Each icon has its own size. A wallpaper is cut to 1920 x 1080 and shows behind every app in that tab. The apps' own files are not touched.
 - **Fonts:** press **Add your own font** under Style. Up to 20 fonts, 8 MB each. A shared layout file does not include the font.
 - **Menu music:** under Music, press **Choose a song**. Your phone or PC converts it, and the first 3 minutes 40 seconds play in a loop. The song goes into the ProsperoThemes theme that is on, and plays once you press **Restart home screen**. **Put the theme's music back** undoes it.
+- **Themes:** after you apply a theme in PS5 Themes, the home screen restarts once by itself, so all of the theme shows. It waits for the theme to be complete and for open games and apps to be closed.
 
 Only use pictures, fonts and songs you have the right to use, and check their licenses before you share a layout or theme.
 

@@ -27,7 +27,8 @@ def until(f,s=6):
     return f()
 def page():
     c=Con(9101).go(); a=c.st(); assert a['works'] and not a['on'] and not c.ours(),a
-    s,b=c.q('/'); assert s==200 and b'<title>Home Tabs' in b
+    s,b=c.q('/'); assert s==200 and b'<title>Home Tabs' in b and b.rstrip().endswith(b'</html>'); assert c.q('/?again')[1]==b
+    log=c.r+'/data/home-tabs/log.txt'; assert c.q('/api/why','x',{})[0]==403 and c.q('/api/why','no\nway %s '+'y'*900)[0]==200; t=open(log).read(); assert 'could not start: no way %s y' in t and 'y'*400 not in t; [c.q('/api/why','again') for _ in range(30)]; assert open(log).read().count('could not start')==20
     s,l=c.q('/api/apps'); assert s==200 and len(l)>80 and any(x['id']=='PPSA98260' and x['media'] for x in l); assert c.q('/icon/PPSA99318')[0]==200 and c.q('/icon/../../x')[0]==404 and c.q('/icon/PPSA00000')[0]==404
     s,a=c.q('/api/save',lay('three')); assert s==200 and a['on'] and a['restarting'],a; assert c.ours() and os.path.getsize(c.live)==len(stock)
     time.sleep(4.5); a=c.st(); assert c.pid()==102 and not a['restarting'] and not a['stale'],a
@@ -121,6 +122,20 @@ def own():    # the owner's icons and fonts: checked, stored, listed, removed
     y['icons']={'PPSA%05d'%i:123456 for i in range(150)}; s,a=c.q('/api/save',J()); assert s==200,a; e=open(c.live,'rb').read(); assert b'"icons":{}' in e and len(e)==len(stock) and len(c.q('/live')[1]['icons'])==150; c.end()
 def again():  # the page's restart button: once, and not over an open game
     c=Con(9114,cfg=lay('three')).go(); c.inject(True); time.sleep(3); g=c.r+'/mnt/sandbox/CUSA00001_000'; os.mkdir(g); assert c.q('/api/restart','',{})[0]==403; a=c.q('/api/restart','')[1]; assert a['restarting']; time.sleep(2.2); assert c.pid()==100 and c.st()['open']=='CUSA00001'; os.rmdir(g); time.sleep(1.6); assert c.pid()==102; s,a=c.q('/api/restart',''); assert s==409 and 'Wait' in a['error'] and not c.st()['restarting'],(s,a); c.inject(True); time.sleep(5); a=c.st(); assert c.pid()==102 and a['on'] and not a['restarting'] and c.ours(),a; time.sleep(1.5); assert c.q('/api/restart','')[0]==200; time.sleep(2.5); assert c.pid()==104; c.end()
+def theme():  # a theme applied in PS5 Themes: one restart, when it is complete and nothing is open
+    c=Con(9120,cfg=lay('three')); T=c.r+'/data/ps5-theme/'; os.makedirs(T)
+    def put(f,s,ago=0): open(T+f+'.x','w').write(s); os.utime(T+f+'.x',(time.time()-ago,)*2); os.replace(T+f+'.x',T+f)
+    act=lambda n,ago=0: put('active',n,ago); done=lambda n,ago=0: put('live','theme\t'+n+'\ntarget\t/x\n',ago)
+    act('one'); done('one'); c.go(); c.inject(True); time.sleep(5); assert c.pid()==100,'the theme from the start does not count'
+    done('one'); time.sleep(3.5); assert c.pid()==100,'new places covered, same theme'
+    act('two'); time.sleep(3.5); assert c.pid()==100 and not c.st()['restarting'],'still being applied'
+    done('one'); time.sleep(3.2); assert c.pid()==100,'that was the old one'
+    done('two'); assert until(lambda: c.pid()==102,7); c.inject(True)
+    act('two'); done('two'); time.sleep(9.5); assert c.pid()==102 and c.st()['on'],'written again for the new home screen: no second restart'
+    g=c.r+'/mnt/sandbox/THEM00001_000'; os.mkdir(g); act('two'); done('two'); time.sleep(5); a=c.st(); assert c.pid()==102 and a['restarting'] and a['open']=='THEM00001',a
+    os.rmdir(g); assert until(lambda: c.pid()==104,5); c.inject(True); time.sleep(5)
+    act('three'); time.sleep(1.2); act('four'); done('four'); assert until(lambda: c.pid()==106,9); c.inject(True); time.sleep(8); assert c.pid()==106,'two in a row: one restart'
+    act(''); os.unlink(T+'live'); time.sleep(4); os.unlink(T+'active'); time.sleep(3); assert c.pid()==106 and c.st()['on']; assert open(c.r+'/data/home-tabs/log.txt').read().count('a new theme is in place')==3; c.end()
 def walls():  # a wallpaper per tab: checked, stored, served; and the home screen hears when a game is open
     c=Con(9115,cfg=lay('three')).go(); import struct
     png=lambda w,h,n=5000000: b'\x89PNG\r\n\x1a\n\0\0\0\rIHDR'+struct.pack('>II',w,h)+b'w'*n; p=png(1920,1080)
@@ -149,4 +164,4 @@ bad=[]
 def run(f):
     try: f(); print('PASS',f.__name__,flush=True)
     except BaseException as e: import traceback; bad.append(1); print('FAIL',f.__name__,traceback.format_exc(),flush=True)
-T=[threading.Thread(target=run,args=(f,)) for f in (page,boot,late,crash,game,update,none,live,trial,refused,pics,own,music,again,walls,calm,paused,hub)]; [t.start() for t in T]; [t.join() for t in T]; sys.exit(bool(bad))
+T=[threading.Thread(target=run,args=(f,)) for f in (page,boot,late,crash,game,update,none,live,trial,refused,pics,own,music,again,walls,theme,calm,paused,hub)]; [t.start() for t in T]; [t.join() for t in T]; sys.exit(bool(bad))
